@@ -129,18 +129,20 @@ function checkRetrospective(html, number) {
   assert.match(html, /data-target="all"/);
 }
 
-test("lesson 36 distributes three offline EvalOps pages and preserves the prototype script order", async (t) => {
+test("lesson 36 distributes four offline EvalOps pages and preserves the prototype script order", async (t) => {
   const lesson = lessons.find((item) => item.number === 36);
   assert.deepEqual(
     lesson.artifacts.map((item) => item.id),
-    ["technical-design", "features", "ui-prototype"],
+    ["technical-design", "features", "ui-prototype", "sdd-retrospective"],
   );
-  const [design, features, prototype] = lesson.artifacts;
+  const [design, features, prototype, retrospective] = lesson.artifacts;
   const { root, fixture, read } = await publishEvalOpsLesson(t, lesson);
   for (const item of lesson.artifacts) {
     const html = await read(item);
     assert.doesNotMatch(html, /<script\b[^>]*\bsrc=|<link\b[^>]*\brel="stylesheet"/i);
-    if (item === prototype) {
+    if (item === retrospective) {
+      checkRetrospective(html, lesson.number);
+    } else if (item === prototype) {
       assert.match(html, /src="data:image\/svg\+xml;base64,/);
       assert.match(html, /\.app-shell\s*\{/);
       const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
