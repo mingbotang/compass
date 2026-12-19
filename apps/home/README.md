@@ -181,6 +181,6 @@ node apps/home/scripts/lesson-resources.mjs --lesson 33
 
 从 Compass 根目录运行 `node apps/home/scripts/lesson-resources.mjs --lesson 36` 刷新技术方案、特征说明和原型。联调手册由 `node apps/home/scripts/follow-along.mjs` 生成。分发器按 `inlineAssets` 清单将两份样式、Logo 和四个脚本嵌入原型，脚本顺序沿用原型页面。隔离发布副本使用已内嵌依赖的 `ui-prototype.html`。编辑源和阅读版生成入口见[第 36 课技术方案](../../mai-specs/959-lesson-36-agent-eval-design/design/reading/README.md)与[特征设计](../../mai-specs/959-lesson-36-agent-eval-design/spec/document/README.md)。
 
-第 37 课从[评测集技术方案](/resources?lesson=37&doc=technical-design)开始。[借助 AI 构建评测集](/resources?lesson=37&doc=ai-dataset-guide)以首批 7 道题为例，附开发时使用的 18 条关键 Prompt。两份资料都提供离线 HTML 和 Markdown 下载。打开[评测集与金标准原型](/resources?lesson=37&doc=ui-prototype)可用模拟题目练习独立作答和复核，实际导入、签认与版本重载见[评测集构建与复验](/resources?lesson=37&doc=practice-guide)。
+第 37 课从[评测集技术方案](/resources?lesson=37&doc=technical-design)开始，通过分层架构、两张 ER 图、带中文注释的存储结构、JSONB 示例、时序图和状态图讲解入集、复核与冻结，文末附文件清单。[借助 AI 构建评测集](/resources?lesson=37&doc=ai-dataset-guide)按时间摘录开发时的提问、追问和改口，单独标出 AI 回复摘要，用流程图复盘调优过程。文末四个标签页按集合展示用户问题、核心特征和参考金标准，支持搜索和展开前文。两份资料都提供离线 HTML 和 Markdown 下载。打开[评测集与金标准原型](/resources?lesson=37&doc=ui-prototype)可用模拟题目练习独立作答和复核，[SDD 复盘](/resources?lesson=37&doc=sdd-retrospective)回顾题量、制标和分组决策。实际导入、签认与版本重载见[评测集构建与复验](/resources?lesson=37&doc=practice-guide)。
 
 原型的样式、标志、字典和脚本按页面引用顺序内嵌，离线图表使用原型自带的 SVG。运行 `node apps/home/scripts/lesson-resources.mjs --lesson 37` 刷新课程资料。修改联调手册或跟课登记后，用 `node apps/home/scripts/follow-along.mjs --sync` 同步跟课页与工具包。
