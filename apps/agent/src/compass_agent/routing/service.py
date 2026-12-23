@@ -174,6 +174,7 @@ class RoutingService:
         metrics=None,
         attempt_budget=None,
         intent_hint: Intent | None = None,
+        routing_mode_override=None,
     ) -> SelectedRoute:
         loop = asyncio.get_running_loop()
         started = loop.time()
@@ -191,14 +192,15 @@ class RoutingService:
         deliverable = None
         required_tools = ()
         # M2 uses the Flash stage with a declared token and cost bound.
-        routing_mode = (
+        default_mode = (
             "flash_only" if attempt_budget is not None else self.settings.compass_routing_mode
         )
+        routing_mode = routing_mode_override if routing_mode_override is not None else default_mode
         if intent_hint is not None:
             # Deterministic task routing provides an already validated intent.
             features_for(intent_hint)
             intent = intent_hint
-        elif routing_mode == "jev_with_flash":
+        elif routing_mode in ("jev_with_flash", "jev_only"):
             metrics.fallback_reason = "jev_unavailable"
             try:
                 if check:
@@ -241,6 +243,8 @@ class RoutingService:
                     raise
         elif routing_mode != "flash_only":
             raise ModelError("route_binding_missing", 503)
+        if intent is None and routing_mode == "jev_only":
+            raise ModelError("intent_unavailable", 503)
         if intent is None:
             if check:
                 check()

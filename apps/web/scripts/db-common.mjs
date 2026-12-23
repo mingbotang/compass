@@ -19,6 +19,11 @@ export const revisions = [
   "0013_workspace_permissions",
   "0014_evalops_sets",
   "0015_evalops_standards",
+  "0016_evalops_readiness",
+  "0017_evalops_execution",
+  "0018_evalops_set_default",
+  "0019_evalops_decision_status",
+  "0020_evalops_experiment",
 ];
 export const revision = revisions.at(-1);
 export const databaseRoot = new URL("../db/main/", import.meta.url);
@@ -213,6 +218,21 @@ export async function inspectVersion(client) {
     if (guard.rows.length !== 1 || guard.rows[0].prosrc !== up.split("$fn$")[1])
       throw new Error("Unexpected standard version guard");
   }
+  if (ledger.some(({ name }) => name === "0016_evalops_readiness"))
+    expected.push("evalops_family_usage");
+  if (ledger.some(({ name }) => name === "0017_evalops_execution"))
+    expected.push(
+      "evalops_job",
+      "evalops_job_binding",
+      "evalops_job_item",
+      "evalops_judgment",
+      "evalops_report",
+      "evalops_report_revision",
+    );
+  if (ledger.some(({ name }) => name === "0018_evalops_set_default"))
+    expected.push("evalops_set_default");
+  if (ledger.some(({ name }) => name === "0020_evalops_experiment"))
+    expected.push("evalops_experiment");
   const qualified = expected
     .filter((name) => !retired.includes(name))
     .map((name) => `web.${name}`)

@@ -129,7 +129,7 @@ Agent 决策权标签页使用 `public/resources/agent-authority-architecture.pn
 
 ## 课程资料维护
 
-“课程资料”栏目位于 `/resources`，左侧按课号（第 2 课、直播第 2 课及第 07–38 课）呈现可折叠的课程树，点击子项后右侧 iframe 加载对应 HTML。阅读地址使用课号和文档 ID，例如 `/resources?lesson=15&doc=technical-design`，支持直接打开、刷新和浏览器前进后退。无课号时默认打开首个已登记课次，已知课号下省略或填错文档 ID 时打开该课首份文档。常规阅读资料的索引真源为 [lesson-resources.json](src/lib/lesson-resources.json)，每课的 `artifacts` 数组可登记多个 HTML 产物；每项记录稳定 ID、展示标题、Compass 根目录下的源路径和访问地址，需要附带静态图片等依赖时可通过 `assets` 数组同步分发。
+“课程资料”栏目位于 `/resources`，左侧按课号（第 2 课、直播第 2 课及第 07–39 课）呈现可折叠的课程树，点击子项后右侧 iframe 加载对应 HTML。阅读地址使用课号和文档 ID，例如 `/resources?lesson=15&doc=technical-design`，支持直接打开、刷新和浏览器前进后退。无课号时默认打开首个已登记课次，已知课号下省略或填错文档 ID 时打开该课首份文档。常规阅读资料的索引真源为 [lesson-resources.json](src/lib/lesson-resources.json)，每课的 `artifacts` 数组可登记多个 HTML 产物；每项记录稳定 ID、展示标题、Compass 根目录下的源路径和访问地址，需要附带静态图片等依赖时可通过 `assets` 数组同步分发。
 
 交互资料在 [interactive-resources.ts](src/lib/interactive-resources.ts) 登记，由 [分发脚本](scripts/interactive-resources.mjs) 构建。第 2 课 [架构选型工具与 Skill](../../docs/assets/lesson-02/agent-architecture-composer/README.md) 由 Home 使用 Node.js 打包。直播第 2 课 [Jev 与决策 AI](../../docs/assets/live-02/jev-playground/README.md) 使用独立的 npm 锁文件，首次构建或依赖变化时自动安装。Home 提供站点、原理实验、代码附件和浏览器直连模式，本地代理运行方式见 [Playground 说明](../../docs/assets/live-02/jev-playground/playground/README.md)。两个入口分别为 `/resources?lesson=2&doc=composer` 和 `/resources?lesson=live-2&doc=overview`。
 
@@ -186,3 +186,5 @@ node apps/home/scripts/lesson-resources.mjs --lesson 33
 原型的样式、标志、字典和脚本按页面引用顺序内嵌，离线图表使用原型自带的 SVG。运行 `node apps/home/scripts/lesson-resources.mjs --lesson 37` 刷新课程资料。修改联调手册或跟课登记后，用 `node apps/home/scripts/follow-along.mjs --sync` 同步跟课页与工具包。
 
 第 38 课默认打开[六套评分标准定义](/resources?lesson=38&doc=standards)，工具栏提供 Excel 和 JSON。技术方案讲解四套基础模板，原型内嵌评分表，另附[评分标准试评与复验](/resources?lesson=38&doc=practice-guide)。用 `node apps/home/scripts/lesson-resources.mjs --lesson 38` 刷新。
+
+第 39 课提供[单评测集实验的运行与分析](/resources?lesson=39&doc=technical-design)、[代码设计](/resources?lesson=39&doc=code-design)与[交互原型](/resources?lesson=39&doc=ui-prototype)，另附[评测实验运行与报告复验](/resources?lesson=39&doc=practice-guide)。两份阅读版附 Markdown 下载。运行 `node apps/home/scripts/lesson-resources.mjs --lesson 39` 仅刷新本课文件；修改联调手册或跟课登记后执行 `node apps/home/scripts/follow-along.mjs --sync`。

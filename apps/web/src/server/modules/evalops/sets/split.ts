@@ -1,3 +1,4 @@
+import { reject } from "../../../platform/errors";
 import { createHash } from "node:crypto";
 import { normalizeSetPlan, type SetMember } from "../../../../contracts/evalops-sets";
 import type { Fields } from "../../../../contracts/evalops-sets";
@@ -53,6 +54,20 @@ function chooseFamilies(families: Family[], target: number, seed: string) {
  * stay together and each feature bucket keeps its approximate ratio.
  */
 export function splitForPublish(h: Head, rows: Member[]): Member[] {
+  if (h.plan?.fixed_partitions === true) {
+    const assigned = new Map<string, string>();
+    for (const row of rows) {
+      if (row.partition !== "test" && row.partition !== "validation")
+        reject("validation_failed", "固定分组中的每道题都需要分区。");
+      if (row.partition === "test" && row.exposure !== "clear")
+        reject("validation_failed", "测试集包含已曝光或待核实的题目。");
+      const family = row.family_id?.trim() || row.case_id;
+      if (assigned.has(family) && assigned.get(family) !== row.partition)
+        reject("validation_failed", "同一母题必须放在同一分区。");
+      assigned.set(family, row.partition);
+    }
+    return rows;
+  }
   const plan = normalizeSetPlan(h.plan);
   if (rows.length < 2) return rows.map((row) => ({ ...row, partition: "test" }));
   const validationTarget = Math.min(

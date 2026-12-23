@@ -4,6 +4,11 @@
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/spec/prototype/index.html",
         "$TURBO_ROOT$/docs/guides/**",
         "$TURBO_ROOT$/docs/assignments/**",
         "$TURBO_ROOT$/docs/assets/lesson-02/**",
@@ -204,6 +209,11 @@
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/spec/prototype/index.html",
         "$TURBO_ROOT$/docs/guides/**",
         "$TURBO_ROOT$/docs/assignments/**",
         "$TURBO_ROOT$/docs/assets/lesson-02/**",

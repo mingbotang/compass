@@ -134,3 +134,9 @@ owner `agent/main`，`0022 → 0023`（Feature 967）。源为 [0023_skill_obser
 `agent/main` 从 `0023` 升至 `0024`。看板定义、按日和维度聚合的点、截面与报告各自保存。Skill 文件版本和进化队列限定到租户及工作区。已有计划沿用 `agent_run`，新建的 `asset_refresh` 计划按所在时区更新前一日数据。[迁移源](../../migrations/versions/0024_dashboard_assets_and_skill_evolution.py) · [0023 至 0024 SQL](sql/upgrades/0023__0024.sql)
 
 发布前停止 Agent 与 Scheduler 并备份 Agent 数据库与密钥。执行迁移后依次启动 Agent、Scheduler 和对应 Web。运行账号可以轮换预计算表中的旧行和清理到期草稿，Skill 版本表的 UPDATE 仅开放生效指针。回退时在独立 Agent 库恢复升级前的备份，保留升级库核对新增发布和触发记录。
+
+## 0026 EvalOps 评测执行队列与有界观察
+
+`agent/main` 从 `0025` 升至 `0026`（Feature 956）。唯一迁移源为 [0026_evalops_execution.py](../../migrations/versions/0026_evalops_execution.py)，增量交付 [0025→0026 SQL](sql/upgrades/0025__0026.sql) 与 [完整 SQL](sql/bootstrap.sql)。扩展 `model_call` 约束允许 `purpose='evalops'`（强制绑定租户与工作区），新增 `evalops_job_control`、`evalops_trial`、`evalops_trial_attempt`、`evalops_observation` 四张表。运行角色对前三张表获 `SELECT, INSERT, UPDATE`，对 `evalops_observation` 仅获 `SELECT, INSERT`（无 UPDATE/DELETE）。
+
+发布前暂停旧 Agent 并备份 `0025` 库与加密密钥，执行 `pnpm db:migrate -F agent` 并核对 `pnpm db:sql:check -F agent` 后部署新版 Agent 与 Web，`/readyz` 核对 `0026`。回退时在独立库恢复 `0025` 备份并切回连接，保留升级库供审计。

@@ -3609,3 +3609,188 @@ class EvalAvailable(StrictModel):
 
 class EvalAvailability(StrictModel):
     items: list[EvalAvailable]
+
+
+# Feature 956 EvalOps Execution, Trial Queue & LLM Judge contracts (single source of truth).
+
+
+class EvalPromptSnapshotRef(StrictModel):
+    snapshot_no: int = Field(ge=1)
+    generation_id: int = Field(ge=1)
+    label: str = Field(min_length=1, max_length=200)
+    created_at: datetime
+    compatible: bool
+
+
+class EvalModelOption(StrictModel):
+    provider_id: UUID
+    catalog_id: str = Field(min_length=1, max_length=120)
+    api_model: str = Field(min_length=1, max_length=200)
+    vendor: str = Field(min_length=1, max_length=80)
+    kind: Literal["llm", "decision"]
+    adapter: str = Field(min_length=1, max_length=64)
+    chat_visible: bool
+    has_pricing: bool
+
+
+class EvalExecutionAssets(StrictModel):
+    promptops_snapshots: list[EvalPromptSnapshotRef]
+    models: list[EvalModelOption]
+
+
+class EvalTrialSubmissionItem(StrictModel):
+    trial_id: UUID
+    trial_key: str = Field(min_length=1, max_length=128)
+    method: Literal["route_intent", "search_memory", "run_search", "run_answer"]
+    method_version: int = Field(ge=1)
+    max_retries: int = Field(default=1, ge=0, le=3)
+    timeout_seconds: int = Field(default=120, ge=10, le=600)
+    input_payload: dict[str, JsonValue]
+    target_config: dict[str, JsonValue]
+
+
+class EvalTrialBatchRequest(StrictModel):
+    job_id: UUID
+    max_concurrency: int = Field(default=4, ge=1, le=8)
+    max_tokens: int = Field(ge=1000)
+    max_cost_microusd: int = Field(ge=10000)
+    trials: list[EvalTrialSubmissionItem] = Field(min_length=1, max_length=50)
+
+
+class EvalTrialBatchResponse(StrictModel):
+    job_id: UUID
+    accepted_ids: list[UUID]
+    existing_ids: list[UUID]
+
+
+class EvalTrialPollRequest(StrictModel):
+    job_id: UUID
+    trial_ids: list[UUID] | None = Field(default=None, max_length=500)
+
+
+class EvalJobControlState(StrictModel):
+    job_id: UUID
+    max_concurrency: int
+    max_tokens: int
+    max_cost_microusd: int
+    used_tokens: int
+    used_cost_microusd: int
+    cancel_requested: bool
+    cancel_reason: str | None = None
+
+
+class EvalTrialPollItem(StrictModel):
+    trial_id: UUID
+    status: Literal["queued", "running", "succeeded", "failed", "timed_out", "cancelled"]
+    latest_attempt_no: int = Field(ge=0)
+    last_failure_code: str | None = None
+    last_error_summary: str | None = None
+    latency_ms: int | None = None
+    total_tokens: int = Field(ge=0)
+    exec_cost_microusd: int = Field(ge=0)
+    retry_cost_microusd: int = Field(ge=0)
+    cost_unknown: bool = False
+    has_observation: bool = False
+
+
+class EvalTrialPollResponse(StrictModel):
+    control: EvalJobControlState | None = None
+    trials: list[EvalTrialPollItem]
+
+
+class EvalTrialAttemptView(StrictModel):
+    attempt_no: int = Field(ge=1)
+    fencing_token: int = Field(ge=1)
+    worker_id: str
+    status: Literal["running", "succeeded", "failed", "timed_out", "cancelled"]
+    failure_code: str | None = None
+    error_summary: str | None = None
+    latency_ms: int | None = None
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+    cost_microusd: int = Field(ge=0)
+    cost_unknown: bool = False
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class EvalTrialDetailResponse(StrictModel):
+    trial_id: UUID
+    job_id: UUID
+    method: Literal["route_intent", "search_memory", "run_search", "run_answer"]
+    method_version: int = Field(ge=1)
+    status: Literal["queued", "running", "succeeded", "failed", "timed_out", "cancelled"]
+    latest_attempt_no: int = Field(ge=0)
+    last_failure_code: str | None = None
+    last_error_summary: str | None = None
+    attempts: list[EvalTrialAttemptView]
+    observation: dict[str, JsonValue] | None = None
+    timeline: list[dict[str, JsonValue]] = Field(default_factory=list)
+    environment_manifest: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class EvalTrialRetryResponse(StrictModel):
+    trial_id: UUID
+    status: Literal["queued", "succeeded"]
+    reused: bool = False
+    latest_attempt_no: int = Field(ge=0)
+
+
+class EvalJobRetryRequest(StrictModel):
+    max_tokens: int | None = Field(default=None, ge=1000)
+    max_cost_microusd: int | None = Field(default=None, ge=10000)
+
+
+class EvalJobRetryResponse(StrictModel):
+    job_id: UUID
+    requeued_trial_ids: list[UUID]
+    reused_trial_ids: list[UUID]
+
+
+class EvalJobCancelRequest(StrictModel):
+    reason: Literal[
+        "user_cancelled",
+        "budget_exceeded:token",
+        "budget_exceeded:cost",
+        "env_invalid",
+        "auth_revoked",
+        "dispatch_failed",
+    ] = "user_cancelled"
+
+
+class EvalJobCancelResponse(StrictModel):
+    job_id: UUID
+    cancelled_queued_count: int = Field(ge=0)
+    signaled_running_count: int = Field(ge=0)
+
+
+class EvalJudgeRequest(StrictModel):
+    job_id: UUID
+    trial_id: UUID
+    provider_id: UUID
+    method: Literal["route_intent", "search_memory", "run_search", "run_answer"]
+    standard_definition: dict[str, JsonValue]
+    visible_input: dict[str, JsonValue]
+    observation: dict[str, JsonValue]
+    gold_expected: dict[str, JsonValue]
+    check_execution_budget: bool = True
+
+
+class EvalJudgeResponse(StrictModel):
+    model: str
+    prompt_version: str
+    ratings: dict[str, int | Literal["N/A"]]
+    assessments: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
+    semantic_flags: dict[str, bool] = Field(default_factory=dict)
+    e03_fact_matches: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
+    e04_matches: dict[str, JsonValue] = Field(default_factory=dict)
+    confidence: float = Field(ge=0.0, le=1.0)
+    rationale: str
+    evidence_refs: list[str] = Field(default_factory=list)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+    cost_microusd: int = Field(ge=0)
+    cost_unknown: bool = False
+    budget_tripped_reason: str | None = None

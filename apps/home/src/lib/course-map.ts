@@ -616,16 +616,18 @@ export const courseChapters: CourseChapter[] = [
       },
       {
         number: 39,
-        title: "根因诊断与回归",
+        title: "EvalOps 系统实战——自动评测、问题诊断与调优实验",
+        reading: "/resources?lesson=39&doc=technical-design",
         engineering: output(
-          ["trace-viewer", "replay", "fork", "ablation"],
-          "关联失败 Case 与运行 Trace，用固定环境做对照实验，沉淀 Regression Case。",
+          ["评测实验", "异步试次队列", "隔离记忆沙箱", "多维分析报告"],
+          "保存并复跑单集实验，经持久队列与裁判执行试次，支持人工复核、不可变修订与业务维度交叉透视。",
         ),
         algorithm: output(
-          ["failureClassifier（可选）", "根因假设与对照策略"],
-          "辅助分类失败，通过实验验证问题来自模型、Context、Tool、Memory 或 Runtime。",
+          ["四方法适配器", "LLM Judge", "Pass@K / Pass^K", "交叉维度切片"],
+          "按意图分流、记忆检索、检索分析与端到端回答分离执行与判分，通过分层限量与单变量对照定位根因。",
         ),
-        acceptance: "错误指标口径的根因被证明，修复结果可复现且进入回归集。",
+        acceptance:
+          "四套单集实验完成预检、运行、试次诊断、复核与多维报告导出，历史修订可独立回看。",
       },
       {
         number: 40,

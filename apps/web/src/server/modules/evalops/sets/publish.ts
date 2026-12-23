@@ -1,3 +1,7 @@
+import { canRunStandard } from "../../../../contracts/evalops-experiment-policy";
+
+import { readStandards } from "../standards/store";
+import { verifyPublication } from "../standards/dependencies";
 import { reject } from "../../../platform/errors";
 import type { SetCommand, SetResult } from "../../../../contracts/evalops-sets";
 import { normalizeSetPlan } from "../../../../contracts/evalops-sets";
@@ -60,6 +64,30 @@ export async function publish(
     }
   }
   const { tenantId: t, workspaceId: w } = scope;
+  let standard;
+  if (command.standardId !== undefined || command.standardVersion !== undefined) {
+    if (!command.standardId || !command.standardVersion)
+      reject("validation_failed", "请选择完整的标准版本。");
+    const { rows } = await db.query(
+      "SELECT 1 FROM web.evalops_standard_version WHERE tenant_id=$1 AND workspace_id=$2 AND standard_id=$3 AND version=$4 AND status='published' AND retired_at IS NULL FOR SHARE",
+      [t, w, command.standardId, command.standardVersion],
+    );
+    if (!rows.length) reject("conflict", "标准已停用或尚未发布。");
+    const {
+      versions: [v],
+    } = await readStandards(ctx, {
+      standardId: command.standardId,
+      version: command.standardVersion,
+    });
+    if (!canRunStandard(v.definition, h.invocation.method, h.invocation.version))
+      reject("validation_failed", "标准与当前评测对象不匹配。");
+    standard = {
+      standardId: v.standardId,
+      version: v.version,
+      name: v.definition.name,
+      dependencies: await verifyPublication(ctx, v),
+    };
+  }
   const manifest = {
     schema_version: 1,
     tenant_id: t,
@@ -85,6 +113,7 @@ export async function publish(
   };
   // Materialize only the claims needed for the historical view. Run answers and traces stay outside the release.
   const companion = {
+    ...(standard ? { standard } : {}),
     head: { ...h, status: "frozen" },
     rows: assigned.map((m) => ({
       ...m,

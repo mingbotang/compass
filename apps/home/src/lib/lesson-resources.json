@@ -1057,5 +1057,44 @@
         "label": "评测标准管理模板"
       }
     ]
+  },
+  {
+    "number": 39,
+    "guide": {
+      "id": "practice-guide",
+      "title": "评测实验运行与报告复验",
+      "source": "docs/guides/references/eval-experiments.md",
+      "href": "/follow-along/library/references-eval-experiments.html"
+    },
+    "title": "EvalOps 系统实战——自动评测、问题诊断与调优实验",
+    "description": "从四套评测资产出发，配置抽样、每题执行次数与指标，追踪试次、判分、业务维度交叉透视和报告修订。",
+    "artifacts": [
+      {
+        "id": "technical-design",
+        "title": "单评测集实验的运行与分析",
+        "source": "mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.html",
+        "href": "/resources/lessons/39/technical-design.html",
+        "markdown": {
+          "source": "mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.md",
+          "href": "/resources/lessons/39/technical-design.md"
+        }
+      },
+      {
+        "id": "code-design",
+        "title": "实验保存、独立试次和判分",
+        "source": "mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.html",
+        "href": "/resources/lessons/39/code-design.html",
+        "markdown": {
+          "source": "mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.md",
+          "href": "/resources/lessons/39/code-design.md"
+        }
+      },
+      {
+        "id": "ui-prototype",
+        "title": "评测实验交互原型",
+        "source": "mai-specs/956-lesson-39-eval-diagnosis-experiments/spec/prototype/index.html",
+        "href": "/resources/lessons/39/ui-prototype.html"
+      }
+    ]
   }
 ]

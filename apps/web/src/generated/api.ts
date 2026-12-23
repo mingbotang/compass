@@ -1156,6 +1156,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evalops/execution-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Execution Assets */
+        get: operations["execution_assets_v1_evalops_execution_assets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Job Cancel */
+        post: operations["job_cancel_v1_evalops_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Job Retry */
+        post: operations["job_retry_v1_evalops_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/judge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Judge */
+        post: operations["judge_v1_evalops_judge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evalops/runs": {
         parameters: {
             query?: never;
@@ -1184,6 +1252,74 @@ export interface paths {
         get: operations["preview_v1_evalops_runs__run_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/trials/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trials Batch */
+        post: operations["trials_batch_v1_evalops_trials_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/trials/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trials Poll */
+        post: operations["trials_poll_v1_evalops_trials_poll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/trials/{trial_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trial Detail */
+        get: operations["trial_detail_v1_evalops_trials__trial_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evalops/trials/{trial_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trial Retry */
+        post: operations["trial_retry_v1_evalops_trials__trial_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4160,6 +4296,208 @@ export interface components {
             /** Run Ids */
             run_ids: string[];
         };
+        /** EvalExecutionAssets */
+        EvalExecutionAssets: {
+            /** Models */
+            models: components["schemas"]["EvalModelOption"][];
+            /** Promptops Snapshots */
+            promptops_snapshots: components["schemas"]["EvalPromptSnapshotRef"][];
+        };
+        /** EvalJobCancelRequest */
+        EvalJobCancelRequest: {
+            /**
+             * Reason
+             * @default user_cancelled
+             * @enum {string}
+             */
+            reason: "user_cancelled" | "budget_exceeded:token" | "budget_exceeded:cost" | "env_invalid" | "auth_revoked" | "dispatch_failed";
+        };
+        /** EvalJobCancelResponse */
+        EvalJobCancelResponse: {
+            /** Cancelled Queued Count */
+            cancelled_queued_count: number;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Signaled Running Count */
+            signaled_running_count: number;
+        };
+        /** EvalJobControlState */
+        EvalJobControlState: {
+            /**
+             * Cancel Reason
+             * @default null
+             */
+            cancel_reason: string | null;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Max Concurrency */
+            max_concurrency: number;
+            /** Max Cost Microusd */
+            max_cost_microusd: number;
+            /** Max Tokens */
+            max_tokens: number;
+            /** Used Cost Microusd */
+            used_cost_microusd: number;
+            /** Used Tokens */
+            used_tokens: number;
+        };
+        /** EvalJobRetryRequest */
+        EvalJobRetryRequest: {
+            /**
+             * Max Cost Microusd
+             * @default null
+             */
+            max_cost_microusd: number | null;
+            /**
+             * Max Tokens
+             * @default null
+             */
+            max_tokens: number | null;
+        };
+        /** EvalJobRetryResponse */
+        EvalJobRetryResponse: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Requeued Trial Ids */
+            requeued_trial_ids: string[];
+            /** Reused Trial Ids */
+            reused_trial_ids: string[];
+        };
+        /** EvalJudgeRequest */
+        EvalJudgeRequest: {
+            /**
+             * Check Execution Budget
+             * @default true
+             */
+            check_execution_budget: boolean;
+            /** Gold Expected */
+            gold_expected: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "route_intent" | "search_memory" | "run_search" | "run_answer";
+            /** Observation */
+            observation: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Provider Id
+             * Format: uuid
+             */
+            provider_id: string;
+            /** Standard Definition */
+            standard_definition: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+            /** Visible Input */
+            visible_input: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** EvalJudgeResponse */
+        EvalJudgeResponse: {
+            /** Assessments */
+            assessments?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            };
+            /**
+             * Budget Tripped Reason
+             * @default null
+             */
+            budget_tripped_reason: string | null;
+            /** Confidence */
+            confidence: number;
+            /** Cost Microusd */
+            cost_microusd: number;
+            /**
+             * Cost Unknown
+             * @default false
+             */
+            cost_unknown: boolean;
+            /** E03 Fact Matches */
+            e03_fact_matches?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            };
+            /** E04 Matches */
+            e04_matches?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Evidence Refs */
+            evidence_refs?: string[];
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Ratings */
+            ratings: {
+                [key: string]: number | "N/A";
+            };
+            /** Rationale */
+            rationale: string;
+            /** Semantic Flags */
+            semantic_flags?: {
+                [key: string]: boolean;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+        };
+        /** EvalModelOption */
+        EvalModelOption: {
+            /** Adapter */
+            adapter: string;
+            /** Api Model */
+            api_model: string;
+            /** Catalog Id */
+            catalog_id: string;
+            /** Chat Visible */
+            chat_visible: boolean;
+            /** Has Pricing */
+            has_pricing: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "llm" | "decision";
+            /**
+             * Provider Id
+             * Format: uuid
+             */
+            provider_id: string;
+            /** Vendor */
+            vendor: string;
+        };
         /** EvalPreview */
         EvalPreview: {
             /**
@@ -4170,6 +4508,22 @@ export interface components {
             review: components["schemas"]["EvalReview"];
             run: components["schemas"]["EvalRun"];
             source: components["schemas"]["EvalSource"] | null;
+        };
+        /** EvalPromptSnapshotRef */
+        EvalPromptSnapshotRef: {
+            /** Compatible */
+            compatible: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Generation Id */
+            generation_id: number;
+            /** Label */
+            label: string;
+            /** Snapshot No */
+            snapshot_no: number;
         };
         /** EvalReview */
         EvalReview: {
@@ -4307,6 +4661,264 @@ export interface components {
             run_id: string;
             /** Title */
             title: string;
+        };
+        /** EvalTrialAttemptView */
+        EvalTrialAttemptView: {
+            /** Attempt No */
+            attempt_no: number;
+            /** Cost Microusd */
+            cost_microusd: number;
+            /**
+             * Cost Unknown
+             * @default false
+             */
+            cost_unknown: boolean;
+            /**
+             * Error Summary
+             * @default null
+             */
+            error_summary: string | null;
+            /**
+             * Failure Code
+             * @default null
+             */
+            failure_code: string | null;
+            /** Fencing Token */
+            fencing_token: number;
+            /**
+             * Finished At
+             * @default null
+             */
+            finished_at: string | null;
+            /** Input Tokens */
+            input_tokens: number;
+            /**
+             * Latency Ms
+             * @default null
+             */
+            latency_ms: number | null;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed" | "timed_out" | "cancelled";
+            /** Total Tokens */
+            total_tokens: number;
+            /** Worker Id */
+            worker_id: string;
+        };
+        /** EvalTrialBatchRequest */
+        EvalTrialBatchRequest: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Max Concurrency
+             * @default 4
+             */
+            max_concurrency: number;
+            /** Max Cost Microusd */
+            max_cost_microusd: number;
+            /** Max Tokens */
+            max_tokens: number;
+            /** Trials */
+            trials: components["schemas"]["EvalTrialSubmissionItem"][];
+        };
+        /** EvalTrialBatchResponse */
+        EvalTrialBatchResponse: {
+            /** Accepted Ids */
+            accepted_ids: string[];
+            /** Existing Ids */
+            existing_ids: string[];
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+        };
+        /** EvalTrialDetailResponse */
+        EvalTrialDetailResponse: {
+            /** Attempts */
+            attempts: components["schemas"]["EvalTrialAttemptView"][];
+            /** Environment Manifest */
+            environment_manifest?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Last Error Summary
+             * @default null
+             */
+            last_error_summary: string | null;
+            /**
+             * Last Failure Code
+             * @default null
+             */
+            last_failure_code: string | null;
+            /** Latest Attempt No */
+            latest_attempt_no: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "route_intent" | "search_memory" | "run_search" | "run_answer";
+            /** Method Version */
+            method_version: number;
+            /**
+             * Observation
+             * @default null
+             */
+            observation: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "timed_out" | "cancelled";
+            /** Timeline */
+            timeline?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+        };
+        /** EvalTrialPollItem */
+        EvalTrialPollItem: {
+            /**
+             * Cost Unknown
+             * @default false
+             */
+            cost_unknown: boolean;
+            /** Exec Cost Microusd */
+            exec_cost_microusd: number;
+            /**
+             * Has Observation
+             * @default false
+             */
+            has_observation: boolean;
+            /**
+             * Last Error Summary
+             * @default null
+             */
+            last_error_summary: string | null;
+            /**
+             * Last Failure Code
+             * @default null
+             */
+            last_failure_code: string | null;
+            /**
+             * Latency Ms
+             * @default null
+             */
+            latency_ms: number | null;
+            /** Latest Attempt No */
+            latest_attempt_no: number;
+            /** Retry Cost Microusd */
+            retry_cost_microusd: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "timed_out" | "cancelled";
+            /** Total Tokens */
+            total_tokens: number;
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+        };
+        /** EvalTrialPollRequest */
+        EvalTrialPollRequest: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Trial Ids
+             * @default null
+             */
+            trial_ids: string[] | null;
+        };
+        /** EvalTrialPollResponse */
+        EvalTrialPollResponse: {
+            /** @default null */
+            control: components["schemas"]["EvalJobControlState"] | null;
+            /** Trials */
+            trials: components["schemas"]["EvalTrialPollItem"][];
+        };
+        /** EvalTrialRetryResponse */
+        EvalTrialRetryResponse: {
+            /** Latest Attempt No */
+            latest_attempt_no: number;
+            /**
+             * Reused
+             * @default false
+             */
+            reused: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "succeeded";
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+        };
+        /** EvalTrialSubmissionItem */
+        EvalTrialSubmissionItem: {
+            /** Input Payload */
+            input_payload: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Max Retries
+             * @default 1
+             */
+            max_retries: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "route_intent" | "search_memory" | "run_search" | "run_answer";
+            /** Method Version */
+            method_version: number;
+            /** Target Config */
+            target_config: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Timeout Seconds
+             * @default 120
+             */
+            timeout_seconds: number;
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+            /** Trial Key */
+            trial_key: string;
         };
         /** ExecutionDetail */
         ExecutionDetail: {
@@ -13175,6 +13787,330 @@ export interface operations {
             };
         };
     };
+    execution_assets_v1_evalops_execution_assets_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalExecutionAssets"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    job_cancel_v1_evalops_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalJobCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalJobCancelResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    job_retry_v1_evalops_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalJobRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalJobRetryResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    judge_v1_evalops_judge_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalJudgeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalJudgeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
     runs_v1_evalops_runs_get: {
         parameters: {
             query?: {
@@ -13279,6 +14215,328 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    trials_batch_v1_evalops_trials_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalTrialBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalTrialBatchResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    trials_poll_v1_evalops_trials_poll_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalTrialPollRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalTrialPollResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    trial_detail_v1_evalops_trials__trial_id__get: {
+        parameters: {
+            query?: {
+                attempt?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalTrialDetailResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelErrorResponse"];
+                };
+            };
+        };
+    };
+    trial_retry_v1_evalops_trials__trial_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-compass-context"?: string | null;
+            };
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalTrialRetryResponse"];
                 };
             };
             /** @description Unauthorized */

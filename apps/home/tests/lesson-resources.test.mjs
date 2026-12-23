@@ -9,10 +9,10 @@ import { prepareLessonResources } from "../scripts/lesson-resources.mjs";
 const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lessons = JSON.parse(await readFile(path.join(app, "src/lib/lesson-resources.json"), "utf8"));
 
-test("course resources list lessons 7–38 in order", () => {
+test("course resources list lessons 7–39 in order", () => {
   assert.deepEqual(
     lessons.map((lesson) => lesson.number),
-    Array.from({ length: 32 }, (_, index) => index + 7),
+    Array.from({ length: 33 }, (_, index) => index + 7),
   );
 });
 
@@ -542,5 +542,30 @@ test("nested lesson folders rewrite colliding basenames, strip unpublished md li
     );
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("lesson 39 distributes both offline readers and the single-set experiment prototype", async () => {
+  const lesson = lessons.find(({ number }) => number === 39);
+  assert.deepEqual(lesson.guide, {
+    id: "practice-guide",
+    title: "评测实验运行与报告复验",
+    source: "docs/guides/references/eval-experiments.md",
+    href: "/follow-along/library/references-eval-experiments.html",
+  });
+  assert.deepEqual(
+    lesson.artifacts.map(({ id }) => id),
+    ["technical-design", "code-design", "ui-prototype"],
+  );
+  for (const { source, href, markdown } of lesson.artifacts) {
+    const html = await readFile(path.resolve(app, "../..", source), "utf8");
+    assert.match(href, /^\/resources\/lessons\/39\//);
+    assert.match(html, /Pass@K/i);
+    assert.doesNotMatch(html, /<(?:script|img)\b[^>]*\ssrc=["']https?:/i);
+    if (markdown)
+      assert.match(
+        await readFile(path.resolve(app, "../..", markdown.source), "utf8"),
+        /单集|单评测集/,
+      );
   }
 });

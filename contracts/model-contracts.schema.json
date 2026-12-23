@@ -5644,6 +5644,467 @@
       "title": "EvalAvailable",
       "type": "object"
     },
+    "EvalExecutionAssets": {
+      "additionalProperties": false,
+      "properties": {
+        "models": {
+          "items": {
+            "$ref": "#/$defs/EvalModelOption"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "promptops_snapshots": {
+          "items": {
+            "$ref": "#/$defs/EvalPromptSnapshotRef"
+          },
+          "title": "Promptops Snapshots",
+          "type": "array"
+        }
+      },
+      "required": [
+        "promptops_snapshots",
+        "models"
+      ],
+      "title": "EvalExecutionAssets",
+      "type": "object"
+    },
+    "EvalJobCancelRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "default": "user_cancelled",
+          "enum": [
+            "user_cancelled",
+            "budget_exceeded:token",
+            "budget_exceeded:cost",
+            "env_invalid",
+            "auth_revoked",
+            "dispatch_failed"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "title": "EvalJobCancelRequest",
+      "type": "object"
+    },
+    "EvalJobCancelResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "cancelled_queued_count": {
+          "minimum": 0,
+          "title": "Cancelled Queued Count",
+          "type": "integer"
+        },
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "signaled_running_count": {
+          "minimum": 0,
+          "title": "Signaled Running Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job_id",
+        "cancelled_queued_count",
+        "signaled_running_count"
+      ],
+      "title": "EvalJobCancelResponse",
+      "type": "object"
+    },
+    "EvalJobControlState": {
+      "additionalProperties": false,
+      "properties": {
+        "cancel_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cancel Reason"
+        },
+        "cancel_requested": {
+          "title": "Cancel Requested",
+          "type": "boolean"
+        },
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "max_concurrency": {
+          "title": "Max Concurrency",
+          "type": "integer"
+        },
+        "max_cost_microusd": {
+          "title": "Max Cost Microusd",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "used_cost_microusd": {
+          "title": "Used Cost Microusd",
+          "type": "integer"
+        },
+        "used_tokens": {
+          "title": "Used Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job_id",
+        "max_concurrency",
+        "max_tokens",
+        "max_cost_microusd",
+        "used_tokens",
+        "used_cost_microusd",
+        "cancel_requested"
+      ],
+      "title": "EvalJobControlState",
+      "type": "object"
+    },
+    "EvalJobRetryRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "max_cost_microusd": {
+          "anyOf": [
+            {
+              "minimum": 10000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost Microusd"
+        },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "minimum": 1000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Tokens"
+        }
+      },
+      "title": "EvalJobRetryRequest",
+      "type": "object"
+    },
+    "EvalJobRetryResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "requeued_trial_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Requeued Trial Ids",
+          "type": "array"
+        },
+        "reused_trial_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Reused Trial Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "job_id",
+        "requeued_trial_ids",
+        "reused_trial_ids"
+      ],
+      "title": "EvalJobRetryResponse",
+      "type": "object"
+    },
+    "EvalJudgeRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "check_execution_budget": {
+          "default": true,
+          "title": "Check Execution Budget",
+          "type": "boolean"
+        },
+        "gold_expected": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Gold Expected",
+          "type": "object"
+        },
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "route_intent",
+            "search_memory",
+            "run_search",
+            "run_answer"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "observation": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Observation",
+          "type": "object"
+        },
+        "provider_id": {
+          "format": "uuid",
+          "title": "Provider Id",
+          "type": "string"
+        },
+        "standard_definition": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Standard Definition",
+          "type": "object"
+        },
+        "trial_id": {
+          "format": "uuid",
+          "title": "Trial Id",
+          "type": "string"
+        },
+        "visible_input": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Visible Input",
+          "type": "object"
+        }
+      },
+      "required": [
+        "job_id",
+        "trial_id",
+        "provider_id",
+        "method",
+        "standard_definition",
+        "visible_input",
+        "observation",
+        "gold_expected"
+      ],
+      "title": "EvalJudgeRequest",
+      "type": "object"
+    },
+    "EvalJudgeResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "assessments": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Assessments",
+          "type": "object"
+        },
+        "budget_tripped_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget Tripped Reason"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "cost_microusd": {
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cost_unknown": {
+          "default": false,
+          "title": "Cost Unknown",
+          "type": "boolean"
+        },
+        "e03_fact_matches": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "E03 Fact Matches",
+          "type": "object"
+        },
+        "e04_matches": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "E04 Matches",
+          "type": "object"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "prompt_version": {
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "ratings": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "N/A",
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Ratings",
+          "type": "object"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "semantic_flags": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Semantic Flags",
+          "type": "object"
+        },
+        "total_tokens": {
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "model",
+        "prompt_version",
+        "ratings",
+        "confidence",
+        "rationale",
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "cost_microusd"
+      ],
+      "title": "EvalJudgeResponse",
+      "type": "object"
+    },
+    "EvalModelOption": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Adapter",
+          "type": "string"
+        },
+        "api_model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Api Model",
+          "type": "string"
+        },
+        "catalog_id": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Catalog Id",
+          "type": "string"
+        },
+        "chat_visible": {
+          "title": "Chat Visible",
+          "type": "boolean"
+        },
+        "has_pricing": {
+          "title": "Has Pricing",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "llm",
+            "decision"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "provider_id": {
+          "format": "uuid",
+          "title": "Provider Id",
+          "type": "string"
+        },
+        "vendor": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Vendor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider_id",
+        "catalog_id",
+        "api_model",
+        "vendor",
+        "kind",
+        "adapter",
+        "chat_visible",
+        "has_pricing"
+      ],
+      "title": "EvalModelOption",
+      "type": "object"
+    },
     "EvalPreview": {
       "additionalProperties": false,
       "properties": {
@@ -5675,6 +6136,45 @@
         "review"
       ],
       "title": "EvalPreview",
+      "type": "object"
+    },
+    "EvalPromptSnapshotRef": {
+      "additionalProperties": false,
+      "properties": {
+        "compatible": {
+          "title": "Compatible",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "generation_id": {
+          "minimum": 1,
+          "title": "Generation Id",
+          "type": "integer"
+        },
+        "label": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "snapshot_no": {
+          "minimum": 1,
+          "title": "Snapshot No",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "snapshot_no",
+        "generation_id",
+        "label",
+        "created_at",
+        "compatible"
+      ],
+      "title": "EvalPromptSnapshotRef",
       "type": "object"
     },
     "EvalReview": {
@@ -6083,6 +6583,588 @@
         "kind"
       ],
       "title": "EvalStep",
+      "type": "object"
+    },
+    "EvalTrialAttemptView": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_no": {
+          "minimum": 1,
+          "title": "Attempt No",
+          "type": "integer"
+        },
+        "cost_microusd": {
+          "minimum": 0,
+          "title": "Cost Microusd",
+          "type": "integer"
+        },
+        "cost_unknown": {
+          "default": false,
+          "title": "Cost Unknown",
+          "type": "boolean"
+        },
+        "error_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Summary"
+        },
+        "failure_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Code"
+        },
+        "fencing_token": {
+          "minimum": 1,
+          "title": "Fencing Token",
+          "type": "integer"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "timed_out",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "total_tokens": {
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        },
+        "worker_id": {
+          "title": "Worker Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt_no",
+        "fencing_token",
+        "worker_id",
+        "status",
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "cost_microusd",
+        "started_at"
+      ],
+      "title": "EvalTrialAttemptView",
+      "type": "object"
+    },
+    "EvalTrialBatchRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "max_concurrency": {
+          "default": 4,
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Max Concurrency",
+          "type": "integer"
+        },
+        "max_cost_microusd": {
+          "minimum": 10000,
+          "title": "Max Cost Microusd",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "minimum": 1000,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "trials": {
+          "items": {
+            "$ref": "#/$defs/EvalTrialSubmissionItem"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Trials",
+          "type": "array"
+        }
+      },
+      "required": [
+        "job_id",
+        "max_tokens",
+        "max_cost_microusd",
+        "trials"
+      ],
+      "title": "EvalTrialBatchRequest",
+      "type": "object"
+    },
+    "EvalTrialBatchResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Accepted Ids",
+          "type": "array"
+        },
+        "existing_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Existing Ids",
+          "type": "array"
+        },
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "accepted_ids",
+        "existing_ids"
+      ],
+      "title": "EvalTrialBatchResponse",
+      "type": "object"
+    },
+    "EvalTrialDetailResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "attempts": {
+          "items": {
+            "$ref": "#/$defs/EvalTrialAttemptView"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "environment_manifest": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Environment Manifest",
+          "type": "object"
+        },
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "last_error_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Error Summary"
+        },
+        "last_failure_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Failure Code"
+        },
+        "latest_attempt_no": {
+          "minimum": 0,
+          "title": "Latest Attempt No",
+          "type": "integer"
+        },
+        "method": {
+          "enum": [
+            "route_intent",
+            "search_memory",
+            "run_search",
+            "run_answer"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "method_version": {
+          "minimum": 1,
+          "title": "Method Version",
+          "type": "integer"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "timed_out",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "timeline": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Timeline",
+          "type": "array"
+        },
+        "trial_id": {
+          "format": "uuid",
+          "title": "Trial Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trial_id",
+        "job_id",
+        "method",
+        "method_version",
+        "status",
+        "latest_attempt_no",
+        "attempts"
+      ],
+      "title": "EvalTrialDetailResponse",
+      "type": "object"
+    },
+    "EvalTrialPollItem": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_unknown": {
+          "default": false,
+          "title": "Cost Unknown",
+          "type": "boolean"
+        },
+        "exec_cost_microusd": {
+          "minimum": 0,
+          "title": "Exec Cost Microusd",
+          "type": "integer"
+        },
+        "has_observation": {
+          "default": false,
+          "title": "Has Observation",
+          "type": "boolean"
+        },
+        "last_error_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Error Summary"
+        },
+        "last_failure_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Failure Code"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "latest_attempt_no": {
+          "minimum": 0,
+          "title": "Latest Attempt No",
+          "type": "integer"
+        },
+        "retry_cost_microusd": {
+          "minimum": 0,
+          "title": "Retry Cost Microusd",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "timed_out",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "total_tokens": {
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        },
+        "trial_id": {
+          "format": "uuid",
+          "title": "Trial Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trial_id",
+        "status",
+        "latest_attempt_no",
+        "total_tokens",
+        "exec_cost_microusd",
+        "retry_cost_microusd"
+      ],
+      "title": "EvalTrialPollItem",
+      "type": "object"
+    },
+    "EvalTrialPollRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "format": "uuid",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "trial_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trial Ids"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "title": "EvalTrialPollRequest",
+      "type": "object"
+    },
+    "EvalTrialPollResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "control": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvalJobControlState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trials": {
+          "items": {
+            "$ref": "#/$defs/EvalTrialPollItem"
+          },
+          "title": "Trials",
+          "type": "array"
+        }
+      },
+      "required": [
+        "trials"
+      ],
+      "title": "EvalTrialPollResponse",
+      "type": "object"
+    },
+    "EvalTrialRetryResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "latest_attempt_no": {
+          "minimum": 0,
+          "title": "Latest Attempt No",
+          "type": "integer"
+        },
+        "reused": {
+          "default": false,
+          "title": "Reused",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "succeeded"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "trial_id": {
+          "format": "uuid",
+          "title": "Trial Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trial_id",
+        "status",
+        "latest_attempt_no"
+      ],
+      "title": "EvalTrialRetryResponse",
+      "type": "object"
+    },
+    "EvalTrialSubmissionItem": {
+      "additionalProperties": false,
+      "properties": {
+        "input_payload": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Input Payload",
+          "type": "object"
+        },
+        "max_retries": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "method": {
+          "enum": [
+            "route_intent",
+            "search_memory",
+            "run_search",
+            "run_answer"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "method_version": {
+          "minimum": 1,
+          "title": "Method Version",
+          "type": "integer"
+        },
+        "target_config": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Target Config",
+          "type": "object"
+        },
+        "timeout_seconds": {
+          "default": 120,
+          "maximum": 600,
+          "minimum": 10,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "trial_id": {
+          "format": "uuid",
+          "title": "Trial Id",
+          "type": "string"
+        },
+        "trial_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Trial Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trial_id",
+        "trial_key",
+        "method",
+        "method_version",
+        "input_payload",
+        "target_config"
+      ],
+      "title": "EvalTrialSubmissionItem",
       "type": "object"
     },
     "ExecutionDetail": {
