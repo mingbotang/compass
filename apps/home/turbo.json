@@ -4,6 +4,12 @@
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/TECH_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/TECH_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/CODE_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/CODE_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/EVOLUTION_ARCHITECTURE.html",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/spec/prototype/index.html",
         "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.html",
         "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.md",
         "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.html",
@@ -209,6 +215,12 @@
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/TECH_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/TECH_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/CODE_DESIGN.html",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/CODE_DESIGN.md",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/design/EVOLUTION_ARCHITECTURE.html",
+        "$TURBO_ROOT$/mai-specs/955-lesson-40-continuous-eval-release/spec/prototype/index.html",
         "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.html",
         "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.md",
         "$TURBO_ROOT$/mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.html",

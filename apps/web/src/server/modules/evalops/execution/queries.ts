@@ -46,7 +46,9 @@ import {
   computeDenominator,
   DEFAULT_EVAL_RELEASE_POLICY,
   detectFirstDivergence,
+  isRestrictedEvolutionHoldout,
   renderReportMarkdown,
+  sanitizeHoldoutSnapshot,
 } from "./report";
 
 export const MAX_ACTIVE_JOBS_PER_WORKSPACE = 2;
@@ -204,6 +206,45 @@ export async function readExecutionOptions(
   };
 }
 
+function extractEvolutionMeta(targetConfig: JobTargetStorage | null | undefined) {
+  const evo = targetConfig?.targetA?.evolution;
+  if (!evo) return null;
+  return {
+    taskId: evo.task_id,
+    taskCode: evo.task_code,
+    stage: evo.stage,
+    candidateId: evo.candidate_id ?? null,
+    candidateCode: evo.candidate_code ?? null,
+    targetAssetPath: evo.target_asset_paths[0] ?? "",
+    targetAssetType: evo.target_asset_type,
+  };
+}
+
+export async function isJobRestrictedHoldout(
+  db: SqlClient,
+  scope: { tenantId: string; workspaceId: string },
+  jobId: string,
+): Promise<boolean> {
+  const { rows } = await db.query<{ target_config: JobTargetStorage; has_test: boolean }>(
+    `SELECT j.target_config,
+            EXISTS(
+              SELECT 1 FROM web.evalops_job_binding b
+              WHERE b.tenant_id = j.tenant_id
+                AND b.workspace_id = j.workspace_id
+                AND b.job_id = j.job_id
+                AND b.partition = 'test'
+            ) AS has_test
+     FROM web.evalops_job j
+     WHERE j.tenant_id = $1 AND j.workspace_id = $2 AND j.job_id = $3`,
+    [scope.tenantId, scope.workspaceId, jobId],
+  );
+  if (!rows[0]) return false;
+  return isRestrictedEvolutionHoldout(
+    rows[0].target_config,
+    rows[0].has_test ? "test" : "validation",
+  );
+}
+
 export async function listJobs(
   db: SqlClient,
   scope: { tenantId: string; workspaceId: string },
@@ -212,6 +253,7 @@ export async function listJobs(
     status?: string;
     mode?: string;
     experimentId?: string;
+    origin?: "all" | "experiment" | "evolution";
   } = {},
 ): Promise<{ items: EvalJobSummary[] }> {
   const { rows } = await db.query<{
@@ -219,6 +261,7 @@ export async function listJobs(
     experiment_id: string | null;
     experiment_revision: number | null;
     description: string | null;
+    target_config: JobTargetStorage;
     name: string;
     comparison_mode: "single" | "compare";
     status: EvalJobStatus;
@@ -246,6 +289,7 @@ export async function listJobs(
             j.target_config->>'experimentId' AS experiment_id,
             (j.target_config->>'experimentRevision')::int AS experiment_revision,
             j.target_config->>'description' AS description,
+            j.target_config,
             j.name,
             j.comparison_mode,
             j.status,
@@ -319,6 +363,11 @@ export async function listJobs(
        AND ($4::text IS NULL OR j.status = $4)
        AND ($5::text IS NULL OR j.comparison_mode = $5)
        AND ($6::text IS NULL OR j.target_config->>'experimentId' = $6)
+       AND (
+         $7::text IS NULL OR $7 = 'all'
+         OR ($7 = 'evolution' AND (j.target_config #> '{targetA,evolution}') IS NOT NULL)
+         OR ($7 = 'experiment' AND (j.target_config #> '{targetA,evolution}') IS NULL)
+       )
      ORDER BY j.created_at DESC, j.job_id DESC
      LIMIT 100`,
     [
@@ -328,6 +377,7 @@ export async function listJobs(
       filters.status || null,
       filters.mode || null,
       filters.experimentId || null,
+      filters.origin || null,
     ],
   );
 
@@ -356,6 +406,8 @@ export async function listJobs(
       costUnknown: Boolean(r.cost_unknown),
       reportId: r.report_id,
       reportRevision: r.report_revision,
+      evolutionMeta: extractEvolutionMeta(r.target_config),
+      holdoutDetailMasked: isRestrictedEvolutionHoldout(r.target_config, r.partitions),
       createdBy: r.created_by_name,
       createdAt: r.created_at,
       finishedAt: r.finished_at,
@@ -363,11 +415,11 @@ export async function listJobs(
   };
 }
 
-export async function readJobDetail(
+export async function readJobDetailInternal(
   db: SqlClient,
   scope: { tenantId: string; workspaceId: string },
   jobId: string,
-): Promise<EvalJobDetail> {
+): Promise<EvalJobDetail & { restrictedHoldout: boolean }> {
   const { rows: jRows } = await db.query<{
     job_id: string;
     name: string;
@@ -645,7 +697,13 @@ export async function readJobDetail(
     ["succeeded", "failed", "timed_out", "cancelled"].includes(i.status),
   ).length;
 
+  const restrictedHoldout = isRestrictedEvolutionHoldout(
+    jobRow.target_config,
+    bindings.map((b) => b.partition),
+  );
+
   return {
+    restrictedHoldout,
     job: {
       ...experiment,
       jobId: jobRow.job_id,
@@ -667,6 +725,8 @@ export async function readJobDetail(
       costUnknown: liveReport.costUnknown,
       reportId: jobRow.report_id,
       reportRevision: jobRow.report_revision,
+      evolutionMeta: extractEvolutionMeta(jobRow.target_config),
+      holdoutDetailMasked: restrictedHoldout,
       createdBy: jobRow.created_by_name,
       createdAt: jobRow.created_at,
       finishedAt: jobRow.finished_at,
@@ -692,6 +752,22 @@ export async function readJobDetail(
   };
 }
 
+export async function readJobDetail(
+  db: SqlClient,
+  scope: { tenantId: string; workspaceId: string },
+  jobId: string,
+): Promise<EvalJobDetail> {
+  const { restrictedHoldout, ...detail } = await readJobDetailInternal(db, scope, jobId);
+  if (!restrictedHoldout) return detail;
+  return {
+    ...detail,
+    bindings: detail.bindings.map((b) => ({ ...b, explicitCaseIds: undefined })),
+    items: [],
+    pairs: [],
+    liveReport: detail.liveReport ? sanitizeHoldoutSnapshot(detail.liveReport) : null,
+  };
+}
+
 export async function readTrialDetail(
   db: SqlClient,
   scope: { tenantId: string; workspaceId: string },
@@ -700,7 +776,14 @@ export async function readTrialDetail(
   agentDetail: AgentTrialDetailResponse | null,
   requestedAttempt?: number,
 ): Promise<EvalTrialDetailView> {
-  const detail = await readJobDetail(db, scope, jobId);
+  const internal = await readJobDetailInternal(db, scope, jobId);
+  if (internal.restrictedHoldout) {
+    reject(
+      "forbidden",
+      "Holdout（test）终检分区禁止查看逐题样本与轨迹明细，请仅依据聚合通过率与门禁结果决策。",
+    );
+  }
+  const detail = internal;
   const item = detail.items.find((i) => i.itemId === itemId);
   if (!item) reject("not_found", "试次记录不存在。");
 
@@ -807,7 +890,11 @@ export async function readComparePairDetail(
   agentDetailA: AgentTrialDetailResponse | null,
   agentDetailB: AgentTrialDetailResponse | null,
 ): Promise<EvalComparePairDetailView> {
-  const detail = await readJobDetail(db, scope, jobId);
+  const internal = await readJobDetailInternal(db, scope, jobId);
+  if (internal.restrictedHoldout) {
+    reject("forbidden", "Holdout（test）终检分区禁止查看逐题对比明细，请仅依据聚合门禁指标决策。");
+  }
+  const detail = internal;
   const pair = detail.pairs.find((p) => p.pairKey === pairKey);
   if (!pair) reject("not_found", "对比样本对不存在。");
 
@@ -839,6 +926,7 @@ export async function listReports(
     recommendation?: EvalRecommendation;
     mode?: string;
     rangeDays?: number;
+    origin?: "all" | "experiment" | "evolution";
   } = {},
 ): Promise<{ items: Array<EvalReportSummary & { snapshotIncomplete: boolean }> }> {
   const decision = normalizeRecommendation(filters.recommendation ?? null);
@@ -861,6 +949,7 @@ export async function listReports(
             to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
             to_char(rr.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rev_created_at
      FROM web.evalops_report r
+     JOIN web.evalops_job j ON j.job_id = r.job_id
      JOIN web.evalops_report_revision rr
        ON rr.report_id = r.report_id AND rr.revision = r.latest_revision
      CROSS JOIN LATERAL (SELECT ${incompleteReportSnapshotSql} AS snapshot_incomplete) check_result
@@ -871,6 +960,11 @@ export async function listReports(
          (CASE WHEN check_result.snapshot_incomplete THEN 'INVALID' ELSE rr.recommendation END) = ANY($4))
        AND ($5::text IS NULL OR r.comparison_mode = $5)
        AND ($6::int IS NULL OR r.created_at >= now() - make_interval(days => $6))
+       AND (
+         $7::text IS NULL OR $7 = 'all'
+         OR ($7 = 'evolution' AND (j.target_config #> '{targetA,evolution}') IS NOT NULL)
+         OR ($7 = 'experiment' AND (j.target_config #> '{targetA,evolution}') IS NULL)
+       )
      ORDER BY r.created_at DESC, r.report_id DESC
      LIMIT 100`,
     [
@@ -880,6 +974,7 @@ export async function listReports(
       decision ? decisionAliases[decision] : null,
       filters.mode || null,
       filters.rangeDays ?? null,
+      filters.origin || null,
     ],
   );
 
@@ -1168,8 +1263,13 @@ export async function readReportDetail(
   );
   if (!revRows.length) reject("not_found", "报告修订记录缺失。");
 
+  const restrictedHoldout = await isJobRestrictedHoldout(db, scope, rep.job_id);
   const revisions: ReportRevision[] = revRows.map((rr) => {
     const [triggerPart, ...noteRest] = (rr.recommendation_reason || "auto_freeze").split("｜");
+    const safeSnapshot =
+      restrictedHoldout || rr.snapshot_json.holdoutRedacted
+        ? sanitizeHoldoutSnapshot(rr.snapshot_json)
+        : rr.snapshot_json;
     return {
       revisionNo: rr.revision,
       triggerReason: triggerPart || "auto_freeze",
@@ -1178,7 +1278,7 @@ export async function readReportDetail(
       recommendation: rr.snapshot_incomplete
         ? "INVALID"
         : (normalizeRecommendation(rr.recommendation) ?? "INVALID"),
-      snapshot: rr.snapshot_json,
+      snapshot: safeSnapshot,
       createdBy: rr.created_by_name,
       createdAt: rr.created_at,
     };
@@ -1199,7 +1299,7 @@ export async function readReportDetail(
       reportId: rep.report_id,
       revisionNo: selectedRevision.revisionNo,
       comparisonMode: rep.comparison_mode,
-      includeScatter: true,
+      includeScatter: !(restrictedHoldout || selectedRevision.snapshot.holdoutRedacted),
     });
     if (visuals) {
       selectedRevision.snapshot = {

@@ -69,6 +69,10 @@ export async function handleEvalOps(
     const { handleEvalExecution } = await import("./evalops-execution-handler");
     return handleEvalExecution(request, token, scope, route, params);
   }
+  if (/^evalops\/(badcases|evolution)(?:\/|$)/.test(route)) {
+    const { handleEvalEvolution } = await import("./evalops-evolution-handler");
+    return handleEvalEvolution(request, token, scope, route, params);
+  }
   const detail = route.match(/^evalops\/cases\/([^/]+)\/([1-9]\d*)$/);
   if (
     !detail &&

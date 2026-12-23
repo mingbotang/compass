@@ -55,9 +55,10 @@ class SelectedRoute:
 
 
 class RoutingService:
-    def __init__(self, models, settings=None):
+    def __init__(self, models, settings=None, *, predict_deliverable: bool = False):
         self.models = models
         self.settings = settings or get_settings()
+        self.predict_deliverable = predict_deliverable
 
     async def provider(self, role):
         configured = getattr(self.settings, f"compass_routing_{role}_provider_id")
@@ -186,6 +187,7 @@ class RoutingService:
 
         binding = getattr(current_execution.get(), "context_binding", None) or {}
         managed = bool(binding)
+        want_deliverable = managed or self.predict_deliverable
         if managed and intent_hint is None:
             paths = ["support/routing/scenes.json"]
             await asyncio.to_thread(current_execution.get().prefetch_prompts, paths)
@@ -213,17 +215,20 @@ class RoutingService:
                     context,
                     "intent_jev",
                     jev_id,
-                    decision_input(command.input, managed=managed, facts=current_facts()),
+                    decision_input(command.input, managed=want_deliverable, facts=current_facts()),
                     min(classification_deadline, loop.time() + POLICY.jev_seconds),
                     "classifier",
                     metrics,
                     check=check,
                 )
-                intent = from_jev(decision, managed=True) if managed else from_jev(decision)
-                if managed:
+                intent = (
+                    from_jev(decision, managed=True) if want_deliverable else from_jev(decision)
+                )
+                if want_deliverable:
                     deliverable = choice(decision, "deliverable")
                     if deliverable not in Delivery.__args__:
                         intent = None
+                if managed:
                     needs = {name: choice(decision, f"tool:{name}") for name in tool_requirements()}
                     if any(value is None for value in needs.values()):
                         intent = None
@@ -256,14 +261,14 @@ class RoutingService:
                 context,
                 "intent_flash",
                 flash_id,
-                flash_input(command.input, managed=managed, facts=current_facts()),
+                flash_input(command.input, managed=want_deliverable, facts=current_facts()),
                 min(classification_deadline, loop.time() + POLICY.flash_seconds),
                 "classifier",
                 metrics,
                 check=check,
                 attempt_budget=attempt_budget,
             )
-            if managed and prediction.status == "completed":
+            if want_deliverable and prediction.status == "completed":
                 try:
                     parsed = DeliveryPrediction.model_validate_json(prediction.text)
                 except ValueError:
@@ -274,9 +279,10 @@ class RoutingService:
 
                     intent = intent_for_scene(parsed.scene_id)
                     deliverable = parsed.deliverable
-                    required_tools = tuple(
-                        name for name in tool_requirements() if name in parsed.required_tools
-                    )
+                    if managed:
+                        required_tools = tuple(
+                            name for name in tool_requirements() if name in parsed.required_tools
+                        )
             else:
                 intent = from_flash(prediction)
             metrics.classifier_source = "flash"

@@ -631,16 +631,23 @@ export const courseChapters: CourseChapter[] = [
       },
       {
         number: 40,
-        title: "发布门禁与完整回滚",
+        title: "持续评测与受控进化——变更回归、线上观测与反馈迭代",
+        reading: "/resources?lesson=40&doc=technical-design",
         engineering: output(
-          ["regression-gate", "release-bundle", "canary", "kill-switch", "rollback"],
-          "绑定代码与 Agent 资产版本，实现离线门禁、Shadow、灰度和完整行为回滚。",
+          [
+            "Badcase 问题中心",
+            "Evolution Pipeline",
+            "Holdout 防泄露守卫",
+            "PromptOps 原子发布/回滚",
+          ],
+          "贯通 Chat 反馈回捞、全历史防重洗晋升、独立串行调度、全出口 Holdout 脱敏与单目标原子发布回滚。",
         ),
         algorithm: output(
-          ["optimizationProposal（可选）", "候选版本比较策略"],
-          "提出 Prompt 或策略改进候选，经评测与发布规则验证；不自动修改授权和安全策略。",
+          ["AI 问题诊断器", "Default-Deny 白名单与护栏", "双侧消费追踪", "配对四分类对比"],
+          "基于通用 LLM 生成反思候选并校验安全不变量，以配对交集、SAFETY_GATES 零容忍和受影响子集筛选真实净改善。",
         ),
-        acceptance: "退化候选被拦截，修复后灰度，异常时能回退完整版本。",
+        acceptance:
+          "完成反馈回捞、晋升防重洗、串行验证、脱敏 Holdout 终检、单目标发布与异常精准回滚，非管理员禁止发布回滚。",
       },
     ],
     supplements: [],

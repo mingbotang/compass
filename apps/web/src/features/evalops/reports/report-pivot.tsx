@@ -14,6 +14,7 @@ import {
 import { UiButton } from "@/components/ui/button";
 import { CHART_COLORS, UiEChart } from "@/components/ui/echart";
 import type {
+  EvalHoldoutSliceSummary,
   EvalPivotDimensionKey,
   EvalPivotMetricOption,
   EvalReportAnalyticsFact,
@@ -399,6 +400,74 @@ function PivotSliceBarChart({
   );
 }
 
+function HoldoutAggregatePivot({ summaries }: { summaries: EvalHoldoutSliceSummary[] }) {
+  const [selectedDim, setSelectedDim] = useState<EvalPivotDimensionKey | undefined>(
+    summaries[0]?.dimension,
+  );
+  const current = summaries.find((s) => s.dimension === selectedDim) ?? summaries[0];
+  if (!current) {
+    return (
+      <div className="rep-card">
+        <p className="exec-sub" style={{ margin: 0 }}>
+          Holdout 报告当前无满足最小样本量（n ≥ 3）的聚合维度切片。
+        </p>
+      </div>
+    );
+  }
+  const rows: PivotSliceRow[] = current.buckets.map((b) => ({
+    key: b.key,
+    trialCount: b.trialCount,
+    judgedCount: b.judgedCount,
+    passedCount: b.passedCount,
+    failedCount: b.judgedCount - b.passedCount,
+    hardGateCount: 0,
+    passRate: b.passRate,
+    avgScore: b.avgScore,
+    hardGateRate: null,
+    p95LatencyMs: b.p95LatencyMs,
+    value: b.passRate !== null ? Math.round(b.passRate * 1000) / 10 : null,
+    ciLow: null,
+    ciHigh: null,
+    itemIds: [],
+  }));
+  const metric: EvalPivotMetricOption = {
+    key: "pass_rate",
+    label: "通过率",
+    unit: "pct",
+    higherIsBetter: true,
+  };
+  return (
+    <div className="rep-tab-stack">
+      <div className="exec-banner info" role="status" style={{ marginBottom: 0 }}>
+        Holdout 脱敏模式：仅展示样本数 ≥ 3 的一维聚合切片，屏蔽二维细粒度交叉与逐题下钻。
+      </div>
+      <section className="rep-card">
+        <div className="rep-card-head">
+          <div>
+            <h3>聚合业务维度切片</h3>
+            <p className="rep-card-sub">按业务维度查看通过率分布</p>
+          </div>
+          <Select
+            className="eval-select"
+            aria-label="选择聚合维度"
+            value={current.dimension}
+            onChange={(v) => setSelectedDim(v as EvalPivotDimensionKey)}
+            options={summaries.map((s) => ({ value: s.dimension, label: s.label }))}
+          />
+        </div>
+        <PivotSliceBarChart
+          rows={rows}
+          overallValue={null}
+          dimLabel={current.label}
+          metric={metric}
+          selectedRowKey={null}
+          onSelectRow={() => {}}
+        />
+      </section>
+    </div>
+  );
+}
+
 export function ReportPivotTab({
   client,
   reportId,
@@ -424,6 +493,10 @@ export function ReportPivotTab({
     );
   }
   if (!value) return <Reading error={error} retry={retry} label="正在加载业务维度与透视数据…" />;
+
+  if (value.holdoutRedacted) {
+    return <HoldoutAggregatePivot summaries={value.holdoutSummaries ?? []} />;
+  }
 
   if (!value.dimensions.length || !value.facts.length) {
     return (

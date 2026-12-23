@@ -24,6 +24,7 @@ export const revisions = [
   "0018_evalops_set_default",
   "0019_evalops_decision_status",
   "0020_evalops_experiment",
+  "0021_evalops_evolution",
 ];
 export const revision = revisions.at(-1);
 export const databaseRoot = new URL("../db/main/", import.meta.url);
@@ -233,6 +234,16 @@ export async function inspectVersion(client) {
     expected.push("evalops_set_default");
   if (ledger.some(({ name }) => name === "0020_evalops_experiment"))
     expected.push("evalops_experiment");
+  if (ledger.some(({ name }) => name === "0021_evalops_evolution"))
+    expected.push(
+      "analysis_run_feedback",
+      "evalops_badcase",
+      "evalops_badcase_analysis",
+      "evalops_dataset_proposal",
+      "evalops_evolution_candidate",
+      "evalops_evolution_experiment",
+      "evalops_evolution_task",
+    );
   const qualified = expected
     .filter((name) => !retired.includes(name))
     .map((name) => `web.${name}`)

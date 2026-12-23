@@ -1,9 +1,9 @@
 {
   "owner": "web",
   "databaseKey": "main",
-  "feature": "956",
+  "feature": "955",
   "from": "empty",
-  "to": "0020_evalops_experiment",
+  "to": "0021_evalops_evolution",
   "engine": "PostgreSQL 17",
   "tool": "node-pg-migrate 9.0.0",
   "sourceRevision": "working-tree; fixed by source SHA-256",
@@ -87,16 +87,20 @@
     {
       "source": "migrations/0020_evalops_experiment.sql",
       "sha256": "ffec033ade6aa592ea145fb39e4427a125106c6b6749c0871af71c439e5c4a96"
+    },
+    {
+      "source": "migrations/0021_evalops_evolution.sql",
+      "sha256": "190691eb9de3b247d7be05259497922acc1923fcd396e9ae7f23f90a537b1d75"
     }
   ],
   "bootstrap": "sql/bootstrap.sql",
-  "bootstrapSha256": "ecc6cac201fc7e521fed086b3d608970d4a0ef49ab4a036f8d53a21a57035dee",
-  "incremental": "sql/upgrades/0019_evalops_decision_status__0020_evalops_experiment.sql",
+  "bootstrapSha256": "339490932220794b87cb6c6d46142d801b4bec7f1c0f1f0f7d617ed733181102",
+  "incremental": "sql/upgrades/0020_evalops_experiment__0021_evalops_evolution.sql",
   "generate": "pnpm db:sql -F web",
-  "apply": "pnpm db:apply-sql -F web -- --from empty --to 0020_evalops_experiment",
+  "apply": "pnpm db:apply-sql -F web -- --from empty --to 0021_evalops_evolution",
   "prerequisites": "pgvector provisioned in public; owned empty web/main database, owner/migrator/runtime roles; managed target checks and lock",
   "transaction": "single transaction",
-  "dataImpact": "0012 rewrites evalops_case under an exclusive lock, preserving every payload. Stop old Web writers before 0013, which merges grants into workspace_member, advances affected authorization versions and drops evalops_grant after verification. 0014 preserves v2 Run cases, adds offline case constraints, datasets, import receipts, gold revisions, reviews and frozen releases. 0015 adds immutable standard versions and draft constraints without changing releases. 0016–0019 add evaluation readiness, execution, defaults and release decisions. 0020 adds single-dataset experiments without replacing course data.",
+  "dataImpact": "0012 rewrites evalops_case under an exclusive lock, preserving every payload. Stop old Web writers before 0013, which merges grants into workspace_member, advances affected authorization versions and drops evalops_grant after verification. 0014 preserves v2 Run cases, adds offline case constraints, datasets, import receipts, gold revisions, reviews and frozen releases. 0015 adds immutable standard versions and draft constraints without changing releases. 0016–0019 add evaluation readiness, execution, defaults and release decisions. 0020 adds single-dataset experiments without replacing course data. 0021 adds continuous evaluation badcase, feedback and controlled evolution tables with least-privilege runtime grants.",
   "recovery": "Restore verified backup into a new owned database; verify permissions/revision; revoke sessions before switching",
-  "incrementalSha256": "d05086c5bc6915048856004c91db058593615ec6da29010103edbb2270959951"
+  "incrementalSha256": "d03e3a67c02d405720b5400e0997b5235b9c066d0ce158096ce98cc264a2a7d4"
 }

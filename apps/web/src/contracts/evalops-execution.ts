@@ -26,6 +26,23 @@ export type EvalRecommendation = EvalDecisionStatus | "go" | "hold" | "no_go";
 export type EvalAnalysisValidity = "valid" | "review_required" | "invalid" | "unavailable";
 export type EvalCompareSide = "better" | "same" | "worse" | "uncomparable";
 
+export interface EvalTargetEvolutionConfig {
+  task_id: string;
+  task_code: string;
+  stage:
+    | "baseline_smoke"
+    | "candidate_smoke"
+    | "baseline_validation"
+    | "candidate_validation"
+    | "baseline_holdout"
+    | "candidate_holdout";
+  candidate_id?: string | null;
+  candidate_code?: string | null;
+  target_asset_type: "prompt" | "skill";
+  target_asset_paths: string[];
+  prompt_overrides?: Record<string, string>;
+}
+
 export interface EvalTargetConfig {
   label?: string;
   provider_id?: string | null;
@@ -35,6 +52,7 @@ export interface EvalTargetConfig {
   e01_mode?: "jev_with_flash" | "jev_only" | "flash_only";
   memory_top_k?: number;
   memory_policy?: "enabled" | "disabled";
+  evolution?: EvalTargetEvolutionConfig | null;
 }
 
 export interface EvalJobBudget {
@@ -214,6 +232,16 @@ export interface EvalJobSummary extends EvalExperimentRef {
   costUnknown: boolean;
   reportId: string | null;
   reportRevision: number | null;
+  evolutionMeta?: {
+    taskId: string;
+    taskCode: string;
+    stage: string;
+    candidateId: string | null;
+    candidateCode: string | null;
+    targetAssetPath: string;
+    targetAssetType: "prompt" | "skill";
+  } | null;
+  holdoutDetailMasked?: boolean;
   createdBy: string;
   createdAt: string;
   finishedAt: string | null;
@@ -507,6 +535,7 @@ export interface EvalAnalysisSnapshot {
 }
 
 export interface EvalReportSnapshot {
+  holdoutRedacted?: boolean;
   recommendation: EvalRecommendation;
   decisionStatus?: EvalDecisionStatus;
   analysisValidity?: EvalAnalysisValidity;
@@ -693,14 +722,32 @@ export interface EvalReportAnalyticsFact {
   dimensions: Partial<Record<EvalPivotDimensionKey, string[]>>;
 }
 
+export interface EvalHoldoutSliceSummary {
+  dimension: EvalPivotDimensionKey;
+  label: string;
+  buckets: Array<{
+    key: string;
+    trialCount: number;
+    judgedCount: number;
+    passedCount: number;
+    passRate: number | null;
+    avgScore: number | null;
+    p95LatencyMs: number | null;
+  }>;
+}
+
 export interface EvalReportAnalyticsResponse {
   reportId: string;
   revisionNo: number;
   method: StandardMethod;
   passScore: number | null;
+  holdoutRedacted: boolean;
   dimensions: EvalPivotDimensionMeta[];
   metrics: EvalPivotMetricOption[];
+  /** Empty on Holdout reports to enforce zero case-level leakage. */
   facts: EvalReportAnalyticsFact[];
+  /** Populated only on Holdout reports (suppresses n < 3 small buckets). */
+  holdoutSummaries?: EvalHoldoutSliceSummary[];
 }
 
 export interface EvalClonePrepared {

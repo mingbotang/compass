@@ -4,7 +4,8 @@ import { Button } from "antd";
 import { RefreshCw, UserCheck } from "lucide-react";
 import { UiCodeBlock } from "@/components/ui/code-block";
 import { Modal } from "./evalops-modal";
-import type { EvalTrialDetailView } from "@/contracts/evalops-execution";
+import type { EvalJudgmentView, EvalTrialDetailView } from "@/contracts/evalops-execution";
+import type { Definition } from "@/contracts/evalops-policy";
 import { TrialMaterials, gateLabel } from "./trial-materials";
 import { messageFor, type ExecClient } from "./client";
 import {
@@ -15,6 +16,194 @@ import {
   trialStatusMeta,
   verdictMeta,
 } from "./exec-format";
+
+const FALLBACK_RUBRIC_LABELS: Record<string, string> = {
+  accuracy: "检索准确性",
+  sufficiency: "检索充分性",
+  reliability: "执行可靠性",
+  ranking: "混合排序质量",
+  strategy: "搜索策略与效率",
+  completion: "任务完成度",
+  correctness: "内容正确性",
+  completeness: "内容完整性",
+  reasoning: "证据与推理质量",
+  delivery: "表达与交付质量",
+};
+
+const FALLBACK_PART_LABELS: Record<string, string> = {
+  recall: "召回得分",
+  precision: "精确率得分",
+  order: "排序得分",
+  initial: "初判 (JEV)",
+  final: "终判 (Final)",
+};
+
+function ratingTagMeta(val: unknown): { label: string; tone?: "A" | "B" | "D" } {
+  if (val === "N/A") return { label: "N/A" };
+  if (typeof val === "number" && Number.isFinite(val)) {
+    const r = Math.round(val);
+    if (r >= 2) return { label: "2 档 · 优秀", tone: "A" };
+    if (r === 1) return { label: "1 档 · 部分", tone: "B" };
+    return { label: "0 档 · 未达标", tone: "D" };
+  }
+  return { label: "未定档" };
+}
+
+export function JudgmentDimensionBreakdown({
+  judgment,
+  standard,
+}: {
+  judgment: EvalJudgmentView;
+  standard: Definition;
+}) {
+  const scoring = standard.scoring;
+  const ratingKeys = Object.keys(judgment.ratings ?? {});
+  const partKeys = Object.keys(judgment.parts ?? {});
+
+  if (scoring.kind === "rubric") {
+    if (!ratingKeys.length && !partKeys.length) return null;
+    const known = new Map<string, { label: string; weight: number | null }>();
+    for (const c of scoring.criteria) known.set(c.id, { label: c.name, weight: c.weight });
+    for (const k of [...ratingKeys, ...partKeys]) {
+      if (!known.has(k)) known.set(k, { label: FALLBACK_RUBRIC_LABELS[k] ?? k, weight: null });
+    }
+    const rows = [...known.entries()];
+    return (
+      <div className="exec-table-wrap" style={{ marginBottom: 0 }}>
+        <table className="exec-table rep-compact-table" aria-label="单题量规分维度得分">
+          <thead>
+            <tr>
+              <th>评分维度</th>
+              <th className="num">权重</th>
+              <th>定档</th>
+              <th className="num">折算得分</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([id, meta]) => {
+              const rating = judgment.ratings?.[id];
+              const part = judgment.parts?.[id];
+              const tag = ratingTagMeta(rating);
+              const scoreText =
+                rating === "N/A"
+                  ? "N/A"
+                  : typeof part === "number" && Number.isFinite(part)
+                    ? `${part} 分`
+                    : "—";
+              return (
+                <tr key={id}>
+                  <td>
+                    <strong>{meta.label}</strong>
+                  </td>
+                  <td className="num">{meta.weight != null ? `${meta.weight}%` : "—"}</td>
+                  <td>
+                    <span className="eval-tag" data-tone={tag.tone}>
+                      {tag.label}
+                    </span>
+                  </td>
+                  <td className="num">
+                    <strong>{scoreText}</strong>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (scoring.kind === "checklist") {
+    if (!ratingKeys.length) return null;
+    const known = new Map<string, string>();
+    for (const item of scoring.items) known.set(item.id, item.name);
+    for (const k of ratingKeys) {
+      if (!known.has(k)) known.set(k, k);
+    }
+    return (
+      <div className="exec-table-wrap" style={{ marginBottom: 0 }}>
+        <table className="exec-table rep-compact-table" aria-label="单题检查项得分">
+          <thead>
+            <tr>
+              <th>检查项</th>
+              <th>结果</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...known.entries()].map(([id, label]) => {
+              const val = judgment.ratings?.[id];
+              const ok = typeof val === "number" && val > 0;
+              return (
+                <tr key={id}>
+                  <td>
+                    <strong>{label}</strong>
+                  </td>
+                  <td>
+                    <span
+                      className="eval-tag"
+                      data-tone={typeof val === "number" ? (ok ? "A" : "D") : undefined}
+                    >
+                      {typeof val === "number" ? (ok ? "满足" : "未满足") : "—"}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (!partKeys.length) return null;
+  const partMeta = new Map<string, { label: string; weight: number | null }>();
+  if (scoring.kind === "weighted_metrics" || scoring.kind === "weighted") {
+    for (const m of scoring.metrics) {
+      partMeta.set(m.id, { label: m.name || FALLBACK_PART_LABELS[m.id] || m.id, weight: m.weight });
+    }
+  } else if (scoring.kind === "retrieval") {
+    for (const [id, weight] of Object.entries(scoring.weights)) {
+      partMeta.set(id, { label: FALLBACK_PART_LABELS[id] ?? id, weight });
+    }
+  } else if (scoring.kind === "binary_match" || scoring.kind === "match") {
+    partMeta.set("initial", { label: FALLBACK_PART_LABELS.initial, weight: null });
+    partMeta.set("final", { label: FALLBACK_PART_LABELS.final, weight: null });
+  }
+  for (const k of partKeys) {
+    if (!partMeta.has(k)) partMeta.set(k, { label: FALLBACK_PART_LABELS[k] ?? k, weight: null });
+  }
+  const showWeight = [...partMeta.values()].some((m) => m.weight != null);
+  const isBinary = scoring.kind === "binary_match" || scoring.kind === "match";
+  return (
+    <div className="exec-table-wrap" style={{ marginBottom: 0 }}>
+      <table className="exec-table rep-compact-table" aria-label="单题分项指标得分">
+        <thead>
+          <tr>
+            <th>分项指标</th>
+            {showWeight && <th className="num">权重</th>}
+            <th className="num">{isBinary ? "匹配得分" : "得分"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...partMeta.entries()].map(([id, meta]) => {
+            const val = judgment.parts?.[id];
+            return (
+              <tr key={id}>
+                <td>
+                  <strong>{meta.label}</strong>
+                </td>
+                {showWeight && <td className="num">{meta.weight != null ? meta.weight : "—"}</td>}
+                <td className="num">
+                  <strong>{typeof val === "number" ? `${val} 分` : "—"}</strong>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function ObservationPanel({ detail }: { detail: EvalTrialDetailView }) {
   const obs = detail.observation;
@@ -383,6 +572,7 @@ export function TrialDrawer({
                     )}
                   </div>
                   <div style={{ fontSize: 13.5, lineHeight: 1.55 }}>{jg.rationale || "—"}</div>
+                  <JudgmentDimensionBreakdown judgment={jg} standard={detail.standardDefinition} />
                   {Object.keys(jg.gates).length + Object.keys(jg.checks).length > 0 && (
                     <div className="exec-meta-row">
                       {Object.entries({ ...jg.checks, ...jg.gates }).map(([k, v]) => (
@@ -414,6 +604,16 @@ export function TrialDrawer({
                   environment_manifest: detail.environmentManifest,
                   observation: detail.observation,
                   gold_expected: detail.goldExpected,
+                  ...(latestJ &&
+                  (Object.keys(latestJ.ratings ?? {}).length > 0 ||
+                    Object.keys(latestJ.parts ?? {}).length > 0)
+                    ? {
+                        latest_judgment_breakdown: {
+                          ratings: latestJ.ratings,
+                          parts: latestJ.parts,
+                        },
+                      }
+                    : {}),
                 },
                 null,
                 2,

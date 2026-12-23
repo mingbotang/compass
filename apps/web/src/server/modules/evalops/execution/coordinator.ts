@@ -16,10 +16,12 @@ import {
 } from "./preflight";
 import {
   boundGoldVersionSql,
-  readJobDetail,
+  readJobDetailInternal,
   type BindingSnapshotStorage,
   type JobTargetStorage,
 } from "./queries";
+import { isRestrictedEvolutionHoldout, sanitizeHoldoutSnapshot } from "./report";
+import { resolveAutomatedHoldoutJudgment } from "../evolution/comparison";
 
 // Keep helper type alias clean
 type TrialItemPayload = Parameters<
@@ -61,9 +63,10 @@ export async function appendReportRevision(
     [jobId],
   );
 
-  const detail = await readJobDetail(db, scope, jobId);
-  const snapshot = detail.liveReport;
-  if (!snapshot) return null;
+  const detail = await readJobDetailInternal(db, scope, jobId);
+  const rawSnapshot = detail.liveReport;
+  if (!rawSnapshot) return null;
+  const snapshot = detail.restrictedHoldout ? sanitizeHoldoutSnapshot(rawSnapshot) : rawSnapshot;
 
   const { rows: jobRows } = await db.query<{
     job_code: string;
@@ -755,13 +758,65 @@ export async function reconcileJobOnce(jobId: string): Promise<void> {
             costMicrousd: jRes.cost_microusd,
             costUnknown: jRes.cost_unknown,
           };
+          // Holdout 自动化终检遇低置信度时追加 1 次盲评复核，避免进入 review_required 死锁
+          const isHoldoutAutomated = isRestrictedEvolutionHoldout(
+            jobMeta.target_config,
+            item.partition,
+          );
+          if (isHoldoutAutomated && !budgetTripped && judgeOut.confidence < 0.75) {
+            try {
+              const second = await client.judge({
+                job_id: jobId,
+                trial_id: item.job_item_id,
+                provider_id: providerId,
+                method: item.method,
+                standard_definition: def as unknown as Record<string, never>,
+                visible_input: item.visible_input as Record<string, never>,
+                observation: rawObs as Record<string, never>,
+                gold_expected: item.gold_expected as Record<string, never>,
+                check_execution_budget: true,
+              });
+              judgeTokens += second.total_tokens;
+              budgetTripped = second.budget_tripped_reason ?? budgetTripped;
+              const combinedCost = (judgeOut.costMicrousd ?? 0) + second.cost_microusd;
+              const combinedUnknown = Boolean(judgeOut.costUnknown || second.cost_unknown);
+              if (second.confidence > judgeOut.confidence) {
+                judgeOut = {
+                  model: second.model,
+                  promptVersion: second.prompt_version,
+                  ratings: second.ratings as Record<string, number | "N/A">,
+                  assessments: second.assessments as Record<string, Record<string, unknown>>,
+                  semanticFlags: second.semantic_flags,
+                  e03FactMatches: second.e03_fact_matches as Record<
+                    string,
+                    Record<string, unknown>
+                  >,
+                  e04Matches: second.e04_matches as Record<string, unknown>,
+                  confidence: second.confidence,
+                  rationale: second.rationale,
+                  evidenceRefs: second.evidence_refs,
+                  costMicrousd: combinedCost,
+                  costUnknown: combinedUnknown,
+                };
+              } else {
+                judgeOut.costMicrousd = combinedCost;
+                judgeOut.costUnknown = combinedUnknown;
+              }
+            } catch {
+              // Keep first judge output on second-opinion failure
+            }
+          }
         } catch (err) {
           judgeError = err instanceof ApplicationError ? err.code : "judge_unavailable";
         }
       }
     }
 
-    const graded = gradeTrialObservation({
+    const automatedHoldoutGate = isRestrictedEvolutionHoldout(
+      jobMeta.target_config,
+      item.partition,
+    );
+    const rawGraded = gradeTrialObservation({
       caseId: item.case_id,
       standardId: item.standard_id,
       standardVersion: item.standard_version,
@@ -776,6 +831,13 @@ export async function reconcileJobOnce(jobId: string): Promise<void> {
       judge: judgeOut,
       judgeError,
     });
+    const passScore =
+      typeof (def.scoring as { pass_score?: number }).pass_score === "number"
+        ? (def.scoring as { pass_score: number }).pass_score
+        : 100;
+    const graded = automatedHoldoutGate
+      ? resolveAutomatedHoldoutJudgment(rawGraded, passScore)
+      : rawGraded;
     // A lost judge response provides no usage receipt, even if the upstream ran.
     if (judgeError && judgeError !== "missing_judge_provider") graded.costUnknown = true;
 
@@ -884,10 +946,32 @@ export async function reconcileJobOnce(jobId: string): Promise<void> {
 
 /**
  * Background tick run every 4 seconds by `instrumentation.ts` singleton timer.
+ * Uses two independent non-blocking guards so slow LLM Judge reconciliation
+ * never starves serial Evolution task dispatching.
  */
 let tickRunning = false;
+let evoTickRunning = false;
+
+async function runEvolutionTickOnce(): Promise<void> {
+  if (evoTickRunning) return;
+  evoTickRunning = true;
+  try {
+    const { advanceEvolutionTasksOnce } = await import("../evolution/orchestrator");
+    await advanceEvolutionTasksOnce();
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== "42P01") {
+      console.error("evalops.evolution.tick_failed", err);
+    }
+  } finally {
+    evoTickRunning = false;
+  }
+}
 
 export async function runCoordinatorTick(): Promise<void> {
+  // Always kick off Evolution orchestration independently of job reconciliation lock
+  void runEvolutionTickOnce();
+
   if (tickRunning) return;
   tickRunning = true;
   try {

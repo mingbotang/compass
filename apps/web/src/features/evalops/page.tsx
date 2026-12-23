@@ -1,13 +1,22 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConfigProvider } from "antd";
-import { BookOpen, ClipboardCheck, Database, FileText, Folder, Play } from "lucide-react";
+import {
+  BookOpen,
+  ClipboardCheck,
+  Database,
+  FileText,
+  Folder,
+  Play,
+  RefreshCw,
+} from "lucide-react";
 import { useDocumentSession } from "@/components/shell/session-boundary";
 import type { PagePayload } from "@/contracts/page";
 import { evalClient, type Scope } from "./client";
 import { Dictionary } from "./dictionary";
 import { Pool, initial } from "./pool";
 import { Rules } from "./rules";
+import { EvolutionRoot } from "./evolution/evolution-root";
 import { Jobs } from "./jobs";
 import { Reports } from "./reports";
 import { Sets } from "./sets";
@@ -24,6 +33,7 @@ const sections = [
   ["rules", "评估标准", ClipboardCheck],
   ["jobs", "评测运行", Play],
   ["reports", "分析报告", FileText],
+  ["evolution", "受控进化", RefreshCw],
 ] as const;
 function listen(handler: () => void) {
   window.addEventListener("hashchange", handler);
@@ -100,8 +110,15 @@ export function EvalOpsPage({ scope }: { payload: PagePayload; scope: Scope }) {
             param={detailTab}
             version={version}
           />
-        ) : (
+        ) : id === "reports" ? (
           <Reports client={client} reportId={param} />
+        ) : (
+          <EvolutionRoot
+            key={[tenantId, workspaceId].join("/")}
+            client={client}
+            subtab={param}
+            itemId={detailTab}
+          />
         )}
       </section>
     </ConfigProvider>

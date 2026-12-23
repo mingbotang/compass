@@ -5,17 +5,19 @@ import {
   intentSceneLabels,
 } from "../../../../contracts/evalops-gold-display";
 import type {
+  EvalHoldoutSliceSummary,
   EvalPivotDimensionKey,
   EvalPivotDimensionMeta,
   EvalPivotMetricOption,
   EvalReportAnalyticsFact,
   EvalReportAnalyticsResponse,
+  EvalReportSnapshot,
 } from "../../../../contracts/evalops-execution";
 import type { Check, Rating, StandardMethod, Verdict } from "../../../../contracts/evalops-scoring";
 import { valueSets, type EvalOption } from "../../../../contracts/evalops-values";
 import type { SqlClient } from "../../../platform/db";
 import { reject } from "../../../platform/errors";
-import type { BindingSnapshotStorage } from "./queries";
+import { isJobRestrictedHoldout, type BindingSnapshotStorage } from "./queries";
 
 const DIMENSION_LABELS: Record<EvalPivotDimensionKey, string> = {
   intentCategory: "一级意图",
@@ -156,8 +158,18 @@ function turnSortKey(label: string): number {
   return m ? Number(m[1]) : 9999;
 }
 
+function percentile(sortedAsc: number[], p: number): number | null {
+  if (!sortedAsc.length) return null;
+  const idx = Math.min(sortedAsc.length - 1, Math.max(0, Math.ceil(sortedAsc.length * p) - 1));
+  return sortedAsc[idx];
+}
+
 function round1(val: number): number {
   return Math.round(val * 10) / 10;
+}
+
+function round4(val: number): number {
+  return Math.round(val * 10_000) / 10_000;
 }
 
 function resolvePassScore(
@@ -233,6 +245,60 @@ function sortDimensionValues(
   return [...values].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
 }
 
+function buildHoldoutSummaries(
+  facts: EvalReportAnalyticsFact[],
+  dimensions: EvalPivotDimensionMeta[],
+): EvalHoldoutSliceSummary[] {
+  const summaries: EvalHoldoutSliceSummary[] = [];
+  for (const dim of dimensions) {
+    const groups = new Map<string, EvalReportAnalyticsFact[]>();
+    for (const f of facts) {
+      const vals = f.dimensions[dim.key];
+      if (!vals?.length) continue;
+      for (const v of vals) {
+        const list = groups.get(v) ?? [];
+        list.push(f);
+        groups.set(v, list);
+      }
+    }
+    const buckets: EvalHoldoutSliceSummary["buckets"] = [];
+    for (const key of dim.values) {
+      const list = groups.get(key) ?? [];
+      // Suppress small buckets (n < 3) on Holdout to prevent single-case reverse engineering.
+      if (list.length < 3) continue;
+      const judged = list.filter(
+        (x) =>
+          x.status === "succeeded" &&
+          x.gradingStatus === "completed" &&
+          x.validity === "valid" &&
+          !x.needsHumanReview &&
+          (x.verdict === "passed" || x.verdict === "failed"),
+      );
+      const passed = judged.filter((x) => x.verdict === "passed").length;
+      const scores = judged.map((x) => x.score).filter((s): s is number => typeof s === "number");
+      const lat = list
+        .map((x) => x.latencyMs)
+        .filter((ms): ms is number => typeof ms === "number" && ms >= 0)
+        .sort((a, b) => a - b);
+      buckets.push({
+        key,
+        trialCount: list.length,
+        judgedCount: judged.length,
+        passedCount: passed,
+        passRate: judged.length > 0 ? round4(passed / judged.length) : null,
+        avgScore: scores.length
+          ? round1(scores.reduce((sum, v) => sum + v, 0) / scores.length)
+          : null,
+        p95LatencyMs: percentile(lat, 0.95),
+      });
+    }
+    if (buckets.length >= 2) {
+      summaries.push({ dimension: dim.key, label: dim.label, buckets });
+    }
+  }
+  return summaries;
+}
+
 export async function readReportAnalytics(
   db: SqlClient,
   scope: { tenantId: string; workspaceId: string },
@@ -244,8 +310,9 @@ export async function readReportAnalytics(
     job_id: string;
     comparison_mode: "single" | "compare";
     revision: number;
+    snapshot_json: EvalReportSnapshot;
   }>(
-    `SELECT r.report_id, r.job_id, r.comparison_mode, rr.revision
+    `SELECT r.report_id, r.job_id, r.comparison_mode, rr.revision, rr.snapshot_json
      FROM web.evalops_report r
      JOIN web.evalops_report_revision rr
        ON rr.tenant_id = r.tenant_id
@@ -257,6 +324,9 @@ export async function readReportAnalytics(
   );
   const rep = repRows[0];
   if (!rep) reject("not_found", "评测报告或指定修订不存在。");
+
+  const restrictedHoldout = await isJobRestrictedHoldout(db, scope, rep.job_id);
+  const holdoutRedacted = Boolean(restrictedHoldout || rep.snapshot_json?.holdoutRedacted);
 
   const { rows: bRows } = await db.query<{
     binding_id: string;
@@ -279,6 +349,7 @@ export async function readReportAnalytics(
       revisionNo: rep.revision,
       method: "run_answer",
       passScore: null,
+      holdoutRedacted,
       dimensions: [],
       metrics: [],
       facts: [],
@@ -575,8 +646,10 @@ export async function readReportAnalytics(
     revisionNo: rep.revision,
     method: binding.method,
     passScore: resolvePassScore(standardDef, binding.method),
+    holdoutRedacted,
     dimensions,
     metrics,
-    facts,
+    facts: holdoutRedacted ? [] : facts,
+    ...(holdoutRedacted ? { holdoutSummaries: buildHoldoutSummaries(facts, dimensions) } : {}),
   };
 }

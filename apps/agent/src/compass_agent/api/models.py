@@ -477,6 +477,8 @@ class ModelBoundaryMiddleware:
         evalops_large = scope["method"] == "POST" and scope["path"] in (
             "/v1/evalops/trials/batch",
             "/v1/evalops/judge",
+            "/v1/evalops/evolution/diagnose",
+            "/v1/evalops/evolution/generate",
         )
         limit = (
             2 * 1048576

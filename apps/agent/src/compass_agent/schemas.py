@@ -60,6 +60,7 @@ class TrustedContext(StrictModel):
         "manage",
         "test",
         "chat",
+        "analysis_feedback",
         "module_read",
         "knowledge_manage",
         "data_manage",
@@ -2625,6 +2626,32 @@ class PromptReceipt(StrictModel):
     changed_count: int = 0
     retained: int = 0
     skipped: int = 0
+    command_id: UUID | None = None
+    status: Literal["applied", "noop"] | None = None
+    idempotent: bool = False
+    previous_version: int | None = None
+    previous_snapshot_no: int | None = None
+    sha256: str | None = None
+    has_stale_draft: bool | None = None
+
+
+class PromptControlledRelease(StrictModel):
+    request_id: UUID
+    target_path: str = Field(min_length=1, max_length=512)
+    content: str = Field(min_length=1, max_length=65536)
+    expected_base_version: int = Field(strict=True, ge=1)
+    expected_base_sha256: str = Field(min_length=64, max_length=64)
+    expected_context_digest: str = Field(min_length=64, max_length=64)
+    note: str = Field(min_length=1, max_length=500)
+
+
+class PromptControlledRollback(StrictModel):
+    request_id: UUID
+    target_path: str = Field(min_length=1, max_length=512)
+    restore_file_version: int = Field(strict=True, ge=1)
+    expected_current_version: int | None = Field(default=None, strict=True, ge=1)
+    force: bool = False
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class StarterModel(BaseModel):
@@ -3537,6 +3564,7 @@ class EvalRun(StrictModel):
     status: DurableStatus
     ended_at: datetime | None
     reason: str | None
+    reason_code: str | None = None
 
 
 class EvalRuns(StrictModel):
@@ -3794,3 +3822,132 @@ class EvalJudgeResponse(StrictModel):
     cost_microusd: int = Field(ge=0)
     cost_unknown: bool = False
     budget_tripped_reason: str | None = None
+
+
+# Feature 955 Controlled Self-Evolution & Chat Feedback contracts.
+
+
+class RunFeedbackContext(StrictModel):
+    run_id: UUID
+    session_id: UUID
+    status: DurableStatus
+    reason_code: str | None = None
+    question_preview: str
+    answer_preview: str
+
+
+class EvalPromptAssetItem(StrictModel):
+    path: str
+    version: int = Field(ge=1)
+    sha256: str
+    asset_type: Literal["prompt", "skill"]
+    editable: bool
+    read_only_reason: str | None = None
+    compatible_methods: list[Literal["run_answer", "run_search"]] = Field(default_factory=list)
+    requires_database: bool = False
+
+
+class EvalPromptAssetsResponse(StrictModel):
+    snapshot_no: int = Field(ge=1)
+    generation_id: int = Field(ge=1)
+    items: list[EvalPromptAssetItem]
+
+
+class EvalPromptAssetContentResponse(StrictModel):
+    snapshot_no: int = Field(ge=1)
+    generation_id: int = Field(ge=1)
+    path: str
+    version: int = Field(ge=1)
+    sha256: str
+    context_digest: str
+    asset_type: Literal["prompt", "skill"]
+    editable: bool
+    read_only_reason: str | None = None
+    compatible_methods: list[Literal["run_answer", "run_search"]] = Field(default_factory=list)
+    requires_database: bool = False
+    body: str
+    sibling_files: dict[str, str] = Field(default_factory=dict)
+
+
+class EvalBadcaseEvidence(StrictModel):
+    step_ref: str = Field(min_length=1, max_length=120)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class EvalEvolutionDiagnoseRequest(StrictModel):
+    provider_id: UUID
+    source_kind: Literal["prod_anomaly", "user_feedback", "eval_failure", "manual"]
+    source_run_id: UUID | None = None
+    question: str = Field(min_length=1, max_length=4000)
+    actual_answer: str = Field(default="", max_length=12000)
+    expected_behavior: str = Field(default="", max_length=4000)
+    eval_feedback: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class EvalEvolutionDiagnoseResponse(StrictModel):
+    model_label: str
+    is_badcase: bool
+    failure_type: Literal["intent", "semantic", "retrieval", "sql", "reasoning", "tool", "output"]
+    root_cause_category: Literal["prompt", "skill", "tool", "semantic_data", "model", "runtime"]
+    root_cause_description: str
+    affected_asset_type: Literal["prompt", "skill"] | None = None
+    affected_asset_path: str | None = None
+    evidence: list[EvalBadcaseEvidence] = Field(default_factory=list)
+    severity: Literal["low", "medium", "high", "critical"]
+    confidence: float = Field(ge=0.0, le=1.0)
+    low_confidence: bool
+    suggested_action: dict[str, str] = Field(default_factory=dict)
+    trace_context: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class EvalEvolutionDiagnosticInput(StrictModel):
+    badcase_code: str = Field(min_length=1, max_length=64)
+    question: str = Field(min_length=1, max_length=2000)
+    failure_type: str | None = None
+    root_cause_description: str = Field(default="", max_length=2000)
+    expected_behavior: str = Field(default="", max_length=2000)
+
+
+class EvalEvolutionFailureInput(StrictModel):
+    case_ref: str = Field(min_length=1, max_length=64)
+    question: str = Field(min_length=1, max_length=1000)
+    score: float | None = None
+    rationale: str = Field(default="", max_length=2000)
+    failed_gates: list[str] = Field(default_factory=list)
+
+
+class EvalEvolutionGenerateRequest(StrictModel):
+    provider_id: UUID
+    target_asset_path: str = Field(min_length=1, max_length=512)
+    baseline_snapshot_no: int = Field(ge=1)
+    round_no: int = Field(ge=1, le=3)
+    candidates_count: int = Field(default=3, ge=2, le=3)
+    working_body: str | None = Field(default=None, max_length=65536)
+    objective_summary: str = Field(default="", max_length=1000)
+    badcase_diagnostics: list[EvalEvolutionDiagnosticInput] = Field(
+        default_factory=list, max_length=20
+    )
+    validation_failures: list[EvalEvolutionFailureInput] = Field(
+        default_factory=list, max_length=20
+    )
+    human_guidance: str = Field(default="", max_length=2000)
+    existing_candidate_sha256s: list[str] = Field(default_factory=list, max_length=30)
+
+
+class EvalEvolutionCandidateOut(StrictModel):
+    candidate_code: str
+    operation: Literal["revise", "skip"]
+    suggested_target_path: str | None = None
+    hypothesis: str
+    lesson_summary: str | None = None
+    body: str
+    content_sha256: str
+    diff_unified: str
+    guardrail_passed: bool
+    guardrail_errors: list[str] = Field(default_factory=list)
+
+
+class EvalEvolutionGenerateResponse(StrictModel):
+    model_label: str
+    lesson_summary: str | None = None
+    candidates: list[EvalEvolutionCandidateOut]

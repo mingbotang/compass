@@ -21,7 +21,9 @@ from compass_agent.data_connections.tools import provider as data_tools_provider
 from compass_agent.database import get_engine
 from compass_agent.documents import embeddings
 from compass_agent.evalops.cost import compute_cost_microusd
+from compass_agent.evalops.evolution_assets import validate_whitelisted_candidate
 from compass_agent.evalops.runtime_observation import (
+    InMemorySkillRuntime,
     TrialRunService,
     TrialTrace,
 )
@@ -33,6 +35,8 @@ from compass_agent.models.entities import Provider
 from compass_agent.models.errors import ModelError
 from compass_agent.models.service import ModelService
 from compass_agent.prompt_assets import factory_text, use_prompts
+from compass_agent.promptops.catalog import canonical_hash, digest_text
+from compass_agent.promptops.guardrails import MAX_EVOLUTION_OVERRIDE_BYTES
 from compass_agent.promptops.reader import PromptReader
 from compass_agent.routing.config import POLICY as ROUTE_POLICY
 from compass_agent.routing.intent import decision_input, flash_input, from_flash, from_jev
@@ -213,23 +217,91 @@ def _resolve_prompt_snapshot_text(snapshot_no: int | None) -> tuple[int | None, 
         raise ModelError("env_invalid") from exc
 
 
-def _prompt_snapshot_context(gen_id: int | None):
-    """Return a ContextVar prompt reader pinning published assets of gen_id without DB writes."""
-    if gen_id is None:
-        return nullcontext()
+class _TrackingPromptReader:
+    """In-memory prompt reader tracking both target_asset_paths and prompt_overrides hits."""
+
+    def __init__(
+        self,
+        loaded: dict[str, str],
+        target_paths: frozenset[str],
+        override_paths: frozenset[str],
+    ):
+        self._loaded = loaded
+        self._target_paths = target_paths
+        self._override_paths = override_paths
+        self.consumed_targets: set[str] = set()
+        self.consumed_overrides: set[str] = set()
+
+    def read(self, path: str) -> str:
+        if path in self._target_paths:
+            self.consumed_targets.add(path)
+        if path in self._override_paths:
+            self.consumed_overrides.add(path)
+        return self._loaded[path] if path in self._loaded else factory_text(path)
+
+
+def _prepare_prompt_overlay(
+    gen_id: int | None,
+    *,
+    target_paths: tuple[str, ...] = (),
+    prompt_overrides: dict[str, str] | None = None,
+) -> tuple[_TrackingPromptReader | None, dict[str, str], str | None]:
+    """Load published snapshot + validated whitelisted in-memory overrides (zero DB writes)."""
+    if gen_id is None and not target_paths and not prompt_overrides:
+        return None, {}, None
     try:
         with Session(get_engine()) as tx:
-            paths = sorted(PromptReader.published_paths(tx, gen_id))
+            resolved_gen = gen_id or PromptReader.pin_current(tx)
+            paths = sorted(PromptReader.published_paths(tx, resolved_gen))
             if not paths:
                 raise ModelError("env_invalid")
             loaded = {
-                vp.path: vp.body.rstrip("\n") for vp in PromptReader.load_exact(tx, gen_id, paths)
+                vp.path: vp.body.rstrip("\n")
+                for vp in PromptReader.load_exact(tx, resolved_gen, paths)
             }
     except ModelError:
         raise
     except Exception as exc:
         raise ModelError("env_invalid") from exc
-    return use_prompts(lambda path: loaded[path] if path in loaded else factory_text(path))
+
+    applied_overrides: dict[str, str] = {}
+    if prompt_overrides:
+        for path, body in prompt_overrides.items():
+            if not isinstance(path, str) or not isinstance(body, str):
+                raise ModelError("env_invalid", 422)
+            if len(body.encode("utf-8")) > MAX_EVOLUTION_OVERRIDE_BYTES:
+                raise ModelError("env_invalid", 422)
+            errors = validate_whitelisted_candidate(
+                path=path,
+                body=body,
+                loaded_generation_files=loaded,
+                baseline_body=loaded.get(path),
+                enforce_non_empty_diff=False,
+            )
+            if errors:
+                raise ModelError("env_invalid", 422)
+            loaded[path] = body.rstrip("\n")
+            applied_overrides[path] = loaded[path]
+
+    overrides_digest = (
+        canonical_hash({k: digest_text(v) for k, v in sorted(applied_overrides.items())})
+        if applied_overrides
+        else None
+    )
+    tracker = _TrackingPromptReader(
+        loaded,
+        target_paths=frozenset(target_paths),
+        override_paths=frozenset(applied_overrides.keys()),
+    )
+    return tracker, loaded, overrides_digest
+
+
+def _prompt_snapshot_context(gen_id: int | None):
+    """Return a ContextVar prompt reader pinning published assets of gen_id without DB writes."""
+    if gen_id is None:
+        return nullcontext()
+    tracker, _, _ = _prepare_prompt_overlay(gen_id)
+    return use_prompts(tracker.read) if tracker is not None else nullcontext()
 
 
 def _resolve_provider_by_target(
@@ -1021,6 +1093,25 @@ async def run_agent_runtime_adapter(
     tool_budget = env.get("tool_budget")
     prompt_snapshot_no = target.get("prompt_snapshot_no")
     gen_id, prompt_label = _resolve_prompt_snapshot_text(prompt_snapshot_no)
+    raw_evo = target.get("evolution")
+    evo_cfg: dict[str, Any] = raw_evo if isinstance(raw_evo, dict) else {}
+    raw_targets = evo_cfg.get("target_asset_paths") or target.get("target_asset_paths")
+    target_asset_paths: tuple[str, ...] = (
+        tuple(str(p).strip() for p in raw_targets if isinstance(p, str) and p.strip())
+        if isinstance(raw_targets, list)
+        else ()
+    )
+    raw_overrides = evo_cfg.get("prompt_overrides") or target.get("prompt_overrides")
+    prompt_overrides: dict[str, str] = (
+        {str(k): str(v) for k, v in raw_overrides.items()}
+        if isinstance(raw_overrides, dict) and raw_overrides
+        else {}
+    )
+    tracker, loaded_prompts, overrides_digest = _prepare_prompt_overlay(
+        gen_id,
+        target_paths=target_asset_paths,
+        prompt_overrides=prompt_overrides,
+    )
     eval_settings = _isolated_settings(settings, target)
     materials = _trial_materials(inp, env)
 
@@ -1057,13 +1148,33 @@ async def run_agent_runtime_adapter(
     # Share the capacity limit only. Never discover personal MCP connections or attach
     # an existing user's writable sandbox to an isolated evaluation.
     slots = getattr(getattr(app_state, "tool_loader", None), "slots", None)
-    routing_svc = RoutingService(usage_proxy, eval_settings)  # type: ignore[arg-type]
+    needs_task_or_skill = any(p.startswith(("tasks/", "skills/")) for p in target_asset_paths)
+    needs_skill_runtime = any(p.startswith("skills/") for p in target_asset_paths)
+    skill_runtime: InMemorySkillRuntime | None = None
+    if needs_skill_runtime and tracker is not None:
+        cap_grants = frozenset({"database_read"}) if tools_prov is not None else frozenset()
+        skill_runtime = InMemorySkillRuntime(
+            loaded_prompts,
+            generation=gen_id,
+            capability_grants=cap_grants,
+            target_paths=frozenset(target_asset_paths),
+            override_paths=frozenset(prompt_overrides.keys()),
+            consumed_targets=tracker.consumed_targets,
+            consumed_overrides=tracker.consumed_overrides,
+        )
+    routing_svc = (
+        RoutingService(usage_proxy, eval_settings, predict_deliverable=True)  # type: ignore[arg-type]
+        if needs_task_or_skill
+        else RoutingService(usage_proxy, eval_settings)  # type: ignore[arg-type]
+    )
     executor = TrialRunService(
         usage_proxy,  # type: ignore[arg-type]
         routing_svc,
         tools_provider=tools_prov,
         tool_loader=ToolLoader(slots=slots),
         state_probes=probes,
+        evolution_targets=target_asset_paths,
+        skill_runtime=skill_runtime,
         definition=replace(definition, builtin_tools=definition.builtin_tools & capabilities),
     )
 
@@ -1183,7 +1294,8 @@ async def run_agent_runtime_adapter(
             )
             emit_fn = _make_emit(turn_idx, turn_text_chunks, turn_state)
             try:
-                with _prompt_snapshot_context(gen_id):
+                ctx_mgr = use_prompts(tracker.read) if tracker is not None else nullcontext()
+                with ctx_mgr:
                     result = await executor.run(run_input, run_context, control, emit_fn)
             finally:
                 if control.terminal is None:
@@ -1382,6 +1494,25 @@ async def run_agent_runtime_adapter(
             "scope_ref": scope_ref or "default",
             "state_probes": probes,
             "visible_turn_count": visible_turn_count,
+            **(
+                {
+                    "resolved_task": executor.resolved_task,
+                    "target_asset_paths": list(target_asset_paths),
+                    "applied_override_paths": sorted(prompt_overrides.keys()),
+                    "prompt_overrides_digest": overrides_digest,
+                    "consumed_target_paths": sorted(tracker.consumed_targets)
+                    if tracker is not None
+                    else [],
+                    "consumed_override_paths": sorted(tracker.consumed_overrides)
+                    if tracker is not None
+                    else [],
+                    "loaded_skill_ids": list(skill_runtime.loaded_skill_ids)
+                    if skill_runtime is not None
+                    else [],
+                }
+                if target_asset_paths or prompt_overrides
+                else {}
+            ),
         },
         input_tokens=in_tok,
         output_tokens=out_tok,

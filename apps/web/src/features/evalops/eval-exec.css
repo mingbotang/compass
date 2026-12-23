@@ -1466,6 +1466,42 @@
   min-width: 0;
 }
 
+.rep-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+.rep-table-col {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rep-table-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.exec-table.rep-compact-table {
+  min-width: 400px;
+}
+
+.exec-table.rep-compact-table th,
+.exec-table.rep-compact-table td {
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+.exec-table.rep-compact-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
 .rep-radar-plot {
   min-width: 0;
 }
@@ -1553,7 +1589,8 @@
 
 @media (max-width: 960px) {
   .rep-grid-2,
-  .rep-radar-layout {
+  .rep-radar-layout,
+  .rep-split-layout {
     grid-template-columns: 1fr;
   }
 }

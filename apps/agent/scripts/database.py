@@ -80,8 +80,9 @@ REVISIONS = {
     "0024": "0024_dashboard_assets_and_skill_evolution.py",
     "0025": "0025_openai_decision.py",
     "0026": "0026_evalops_execution.py",
+    "0027": "0027_promptops_controlled_release.py",
 }
-TARGET = "0026"
+TARGET = "0027"
 ASSET_TABLES = {
     m.__tablename__
     for m in (
@@ -608,6 +609,7 @@ def sql_delivery(start: str, target: str = TARGET) -> str:
         "0024": "966",
         "0025": "993",
         "0026": "956",
+        "0027": "955",
     }[target]
     change = "transactional Retail copy" if target == "0006" else "additive schema"
     if target == "0018":
@@ -653,6 +655,7 @@ def write_sql(*, check: bool = False) -> None:
         "0022",
         "0023",
         "0025",
+        "0026",
         TARGET,
     ):
         for start in REVISIONS:
@@ -661,7 +664,7 @@ def write_sql(*, check: bool = False) -> None:
     manifest = {
         "owner": "agent",
         "databaseKey": "main",
-        "feature": "956",
+        "feature": "955",
         "from": "empty",
         "to": TARGET,
         "engine": "PostgreSQL 17",

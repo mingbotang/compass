@@ -262,8 +262,13 @@ function JobListView({
                         </button>
                         <div className="exec-meta-row">
                           <span className="eval-tag">
-                            {`${job.setNames[0]} · 实验修订 ${job.experimentRevision ?? "—"}`}
+                            {job.evolutionMeta
+                              ? `${job.setNames[0] ?? "评测集"} · 受控进化 ${job.evolutionMeta.taskCode}`
+                              : `${job.setNames[0]} · 实验修订 ${job.experimentRevision ?? "—"}`}
                           </span>
+                          {job.holdoutDetailMasked && (
+                            <span className="eval-tag">Holdout 脱敏聚合</span>
+                          )}
                           {job.methods.map((m) => (
                             <span key={m} className="eval-tag">
                               {METHOD_LABELS[m]}
@@ -333,10 +338,12 @@ function JobListView({
                             报告
                           </UiButton>
                         )}
-                        <UiButton variant="secondary" onClick={() => onClone(job.jobId)}>
-                          <Copy size={14} aria-hidden="true" />
-                          复制
-                        </UiButton>
+                        {!job.holdoutDetailMasked && !job.evolutionMeta && (
+                          <UiButton variant="secondary" onClick={() => onClone(job.jobId)}>
+                            <Copy size={14} aria-hidden="true" />
+                            复制
+                          </UiButton>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -521,6 +528,7 @@ function JobDetailView({
             </UiButton>
           )}
           {!isActive &&
+            !job.holdoutDetailMasked &&
             (denominator.infraFailedCount > 0 ||
               job.cancelReason?.startsWith("budget_exceeded:")) && (
               <UiButton
@@ -547,22 +555,25 @@ function JobDetailView({
                 {busyAction === "retry" ? "重试中…" : "重试失败试次"}
               </UiButton>
             )}
-          {!isActive && denominator.validCount > 0 && (
-            <UiButton
-              variant="secondary"
-              disabled={busyAction !== null}
-              onClick={() =>
-                void runJobAction(
-                  "regrade",
-                  { action: "regrade", jobId, note: "按既有执行产出重新判分" },
-                  "已完成重评并追加生成报告新修订版。",
-                )
-              }
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {busyAction === "regrade" ? "重评中…" : "重新判分"}
-            </UiButton>
-          )}
+          {!isActive &&
+            !job.holdoutDetailMasked &&
+            !job.evolutionMeta &&
+            denominator.validCount > 0 && (
+              <UiButton
+                variant="secondary"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  void runJobAction(
+                    "regrade",
+                    { action: "regrade", jobId, note: "按既有执行产出重新判分" },
+                    "已完成重评并追加生成报告新修订版。",
+                  )
+                }
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {busyAction === "regrade" ? "重评中…" : "重新判分"}
+              </UiButton>
+            )}
           {job.reportId && (
             <UiButton
               variant="primary"
@@ -574,10 +585,12 @@ function JobDetailView({
               查看报告 rev.{job.reportRevision ?? 1}
             </UiButton>
           )}
-          <UiButton variant="secondary" onClick={() => onClone(jobId)}>
-            <Copy size={14} aria-hidden="true" />
-            复制为新实验
-          </UiButton>
+          {!job.holdoutDetailMasked && !job.evolutionMeta && (
+            <UiButton variant="secondary" onClick={() => onClone(jobId)}>
+              <Copy size={14} aria-hidden="true" />
+              复制为新实验
+            </UiButton>
+          )}
         </div>
       </div>
 
@@ -707,147 +720,162 @@ function JobDetailView({
         </div>
       </div>
 
-      {/* Sub-tabs */}
-      <div className="exec-subtabs" role="tablist" aria-label="试次视图切换">
-        <button
-          type="button"
-          role="tab"
-          className="exec-subtab"
-          aria-selected={subTab === "all"}
-          onClick={() => setSubTab("all")}
-        >
-          全部试次 <span className="exec-pill-count">{items.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className="exec-subtab"
-          aria-selected={subTab === "review"}
-          onClick={() => setSubTab("review")}
-        >
-          待人工复核
-          <span className={`exec-pill-count ${denominator.reviewPendingCount > 0 ? "alert" : ""}`}>
-            {denominator.reviewPendingCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className="exec-subtab"
-          aria-selected={subTab === "failed"}
-          onClick={() => setSubTab("failed")}
-        >
-          未通过与异常
-          <span className="exec-pill-count">
-            {denominator.failedCount + denominator.infraFailedCount + denominator.invalidCount}
-          </span>
-        </button>
-      </div>
-      <div className="exec-table-wrap">
-        <table className="exec-table">
-          <thead>
-            <tr>
-              <th>样本</th>
-              <th>试次 / 尝试</th>
-              <th>执行状态</th>
-              <th>判分结果</th>
-              <th>时延 / 消耗</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredItems.map((it) => {
-              const jg = it.latestJudgment;
-              return (
-                <tr key={it.itemId} className="clickable">
-                  <td>
-                    <div className="exec-stack">
-                      <button
-                        type="button"
-                        className="exec-link-btn"
-                        onClick={() => setTrialDrawerItemId(it.itemId)}
-                      >
-                        {it.externalId}
-                      </button>
-                      <span className="exec-sub exec-clip">{it.question}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="exec-stack">
-                      <MethodChip method={it.method} />
-                      <span className="exec-sub">
-                        试次 {it.repeatIndex}/{binding.repeatCount} · 尝试 {it.latestAttemptNo} 次
-                      </span>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="eval-tag" data-tone={trialStatusMeta(it.status).tone}>
-                      {trialStatusMeta(it.status).label}
-                    </span>
-                    {it.failureCode && <div className="exec-sub">{it.failureCode}</div>}
-                  </td>
-                  <td>
-                    {jg ? (
-                      <div className="exec-stack">
-                        <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
-                          <span className="eval-tag" data-tone={verdictMeta(jg.verdict).tone}>
-                            {verdictMeta(jg.verdict).label}
-                            {jg.score !== null ? ` · ${jg.score}` : ""}
+      {job.holdoutDetailMasked ? (
+        <div className="exec-banner info" role="status">
+          当前任务为进化流水线 Holdout
+          防过拟合验收任务。为防止测试集泄漏与过拟合，界面与导出接口仅开放聚合指标与安全门槛结论，屏蔽逐题明细、模型回答、人工复核与单题导出。
+        </div>
+      ) : (
+        <>
+          {/* Sub-tabs */}
+          <div className="exec-subtabs" role="tablist" aria-label="试次视图切换">
+            <button
+              type="button"
+              role="tab"
+              className="exec-subtab"
+              aria-selected={subTab === "all"}
+              onClick={() => setSubTab("all")}
+            >
+              全部试次 <span className="exec-pill-count">{items.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="exec-subtab"
+              aria-selected={subTab === "review"}
+              onClick={() => setSubTab("review")}
+            >
+              待人工复核
+              <span
+                className={`exec-pill-count ${denominator.reviewPendingCount > 0 ? "alert" : ""}`}
+              >
+                {denominator.reviewPendingCount}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="exec-subtab"
+              aria-selected={subTab === "failed"}
+              onClick={() => setSubTab("failed")}
+            >
+              未通过与异常
+              <span className="exec-pill-count">
+                {denominator.failedCount + denominator.infraFailedCount + denominator.invalidCount}
+              </span>
+            </button>
+          </div>
+          <div className="exec-table-wrap">
+            <table className="exec-table">
+              <thead>
+                <tr>
+                  <th>样本</th>
+                  <th>试次 / 尝试</th>
+                  <th>执行状态</th>
+                  <th>判分结果</th>
+                  <th>时延 / 消耗</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredItems.map((it) => {
+                  const jg = it.latestJudgment;
+                  return (
+                    <tr key={it.itemId} className="clickable">
+                      <td>
+                        <div className="exec-stack">
+                          <button
+                            type="button"
+                            className="exec-link-btn"
+                            onClick={() => setTrialDrawerItemId(it.itemId)}
+                          >
+                            {it.externalId}
+                          </button>
+                          <span className="exec-sub exec-clip">{it.question}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="exec-stack">
+                          <MethodChip method={it.method} />
+                          <span className="exec-sub">
+                            试次 {it.repeatIndex}/{binding.repeatCount} · 尝试 {it.latestAttemptNo}{" "}
+                            次
                           </span>
-                          {jg.needsHumanReview && (
-                            <span className="eval-tag" data-tone="B">
-                              待复核
-                            </span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="eval-tag" data-tone={trialStatusMeta(it.status).tone}>
+                          {trialStatusMeta(it.status).label}
+                        </span>
+                        {it.failureCode && <div className="exec-sub">{it.failureCode}</div>}
+                      </td>
+                      <td>
+                        {jg ? (
+                          <div className="exec-stack">
+                            <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                              <span className="eval-tag" data-tone={verdictMeta(jg.verdict).tone}>
+                                {verdictMeta(jg.verdict).label}
+                                {jg.score !== null ? ` · ${jg.score}` : ""}
+                              </span>
+                              {jg.needsHumanReview && (
+                                <span className="eval-tag" data-tone="B">
+                                  待复核
+                                </span>
+                              )}
+                            </div>
+                            <span className="exec-sub exec-clip">{jg.rationale}</span>
+                          </div>
+                        ) : (
+                          <span className="exec-sub">
+                            {it.gradingStatus === "pending" || it.gradingStatus === "running"
+                              ? "判分中…"
+                              : "—"}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="exec-stack">
+                          <span>{formatLatency(it.latencyMs)}</span>
+                          <span className="exec-sub">
+                            {it.totalTokens.toLocaleString()} tok ·{" "}
+                            {formatCost(
+                              it.execCostMicrousd + it.retryCostMicrousd + it.judgeCostMicrousd,
+                              it.costUnknown,
+                            )}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: "inline-flex", gap: 6 }}>
+                          <UiButton
+                            variant="secondary"
+                            onClick={() => setTrialDrawerItemId(it.itemId)}
+                          >
+                            证据
+                          </UiButton>
+                          {jg?.needsHumanReview && (
+                            <UiButton
+                              variant="primary"
+                              onClick={() => void openReviewForItem(it.itemId)}
+                            >
+                              <UserCheck size={14} aria-hidden="true" />
+                              去复核
+                            </UiButton>
                           )}
                         </div>
-                        <span className="exec-sub exec-clip">{jg.rationale}</span>
-                      </div>
-                    ) : (
-                      <span className="exec-sub">
-                        {it.gradingStatus === "pending" || it.gradingStatus === "running"
-                          ? "判分中…"
-                          : "—"}
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="exec-stack">
-                      <span>{formatLatency(it.latencyMs)}</span>
-                      <span className="exec-sub">
-                        {it.totalTokens.toLocaleString()} tok ·{" "}
-                        {formatCost(
-                          it.execCostMicrousd + it.retryCostMicrousd + it.judgeCostMicrousd,
-                          it.costUnknown,
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ display: "inline-flex", gap: 6 }}>
-                      <UiButton variant="secondary" onClick={() => setTrialDrawerItemId(it.itemId)}>
-                        证据
-                      </UiButton>
-                      {jg?.needsHumanReview && (
-                        <UiButton
-                          variant="primary"
-                          onClick={() => void openReviewForItem(it.itemId)}
-                        >
-                          <UserCheck size={14} aria-hidden="true" />
-                          去复核
-                        </UiButton>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <TrialDrawer
         key={`trial-${trialDrawerItemId ?? "closed"}`}
-        open={trialDrawerItemId !== null}
+        open={trialDrawerItemId !== null && !job.holdoutDetailMasked}
         jobId={jobId}
         itemId={trialDrawerItemId}
         client={client}

@@ -13,6 +13,14 @@ from compass_agent.api.models import Context, create_model_service, require
 from compass_agent.api.sessions import Runtime
 from compass_agent.database import get_engine
 from compass_agent.evalops.cost import provider_has_pricing
+from compass_agent.evalops.evolution_assets import (
+    list_published_prompt_assets,
+    read_published_prompt_asset,
+)
+from compass_agent.evalops.evolution_llm import (
+    run_badcase_diagnosis,
+    run_candidate_generation,
+)
 from compass_agent.evalops.judge import run_llm_judge, validate_v4_judge_contract
 from compass_agent.evalops.queue import (
     cancel_job_trials,
@@ -112,8 +120,15 @@ async def runs(
     q: str = Query(default="", max_length=256),
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=500),
+    anomalies_only: bool = Query(default=False),
 ):
-    return await read(service.runs, q.strip(), limit, cursor)
+    return await read(
+        lambda q_, l_, c_, a_: service.runs(q_, l_, c_, anomalies_only=a_),
+        q.strip(),
+        limit,
+        cursor,
+        anomalies_only,
+    )
 
 
 @router.get("/runs/{run_id}", response_model=dto.EvalPreview)
@@ -249,6 +264,67 @@ async def judge(data: dto.EvalJudgeRequest, request: Request, service: Access):
     validate_v4_judge_contract(data)
     model_service = create_model_service(request.app.state.execution_gate)
     return await run_llm_judge(
+        data,
+        context=service.context,
+        model_service=model_service,
+        settings=get_settings(),
+    )
+
+
+@router.get("/prompt-assets", response_model=dto.EvalPromptAssetsResponse)
+async def prompt_assets(
+    service: Access,
+    snapshot_no: int | None = Query(default=None, ge=1),
+):
+    _require_tenant_scope(service)
+
+    def _run():
+        with Session(get_engine()) as tx:
+            return list_published_prompt_assets(tx, snapshot_no=snapshot_no)
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/prompt-assets/content", response_model=dto.EvalPromptAssetContentResponse)
+async def prompt_asset_content(
+    service: Access,
+    snapshot_no: int = Query(ge=1),
+    path: str = Query(min_length=1, max_length=512),
+):
+    _require_tenant_scope(service)
+
+    def _run():
+        with Session(get_engine()) as tx:
+            return read_published_prompt_asset(tx, snapshot_no=snapshot_no, path=path)
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/evolution/diagnose", response_model=dto.EvalEvolutionDiagnoseResponse)
+async def evolution_diagnose(
+    data: dto.EvalEvolutionDiagnoseRequest,
+    request: Request,
+    service: Access,
+):
+    _require_tenant_scope(service)
+    model_service = create_model_service(request.app.state.execution_gate)
+    return await run_badcase_diagnosis(
+        data,
+        context=service.context,
+        model_service=model_service,
+        settings=get_settings(),
+    )
+
+
+@router.post("/evolution/generate", response_model=dto.EvalEvolutionGenerateResponse)
+async def evolution_generate(
+    data: dto.EvalEvolutionGenerateRequest,
+    request: Request,
+    service: Access,
+):
+    _require_tenant_scope(service)
+    model_service = create_model_service(request.app.state.execution_gate)
+    return await run_candidate_generation(
         data,
         context=service.context,
         model_service=model_service,

@@ -314,7 +314,10 @@ function ReportDetailView({ client, reportId }: { client: ExecClient; reportId: 
     (snap.denominator?.invalidCount ?? 0) +
     (snap.denominator?.reviewPendingCount ?? 0);
 
-  const handleInspectTrial = (itemId: string) => setInspectTrialId(itemId);
+  const canInspectTrial = !snap.holdoutRedacted;
+  const handleInspectTrial = canInspectTrial
+    ? (itemId: string) => setInspectTrialId(itemId)
+    : undefined;
 
   return (
     <div className="rep-page">
@@ -337,6 +340,11 @@ function ReportDetailView({ client, reportId }: { client: ExecClient; reportId: 
           {!complete && (
             <span className="eval-tag" data-tone={rm.tone}>
               {rm.label}
+            </span>
+          )}
+          {snap.holdoutRedacted && (
+            <span className="eval-tag" data-tone="B">
+              Holdout 脱敏聚合报告
             </span>
           )}
         </div>
@@ -389,7 +397,7 @@ function ReportDetailView({ client, reportId }: { client: ExecClient; reportId: 
           >
             关联运行
           </UiButton>
-          {complete && (
+          {complete && !snap.holdoutRedacted && !snap.manifest.targetA?.evolution && (
             <UiButton
               variant="primary"
               onClick={() => {
@@ -402,6 +410,13 @@ function ReportDetailView({ client, reportId }: { client: ExecClient; reportId: 
           )}
         </div>
       </div>
+
+      {snap.holdoutRedacted && (
+        <div className="exec-banner info" role="status">
+          本报告为受控进化
+          Holdout（test）防过拟合验收报告，已严格脱敏屏蔽逐题样本、失败明细与对比样本对，仅展示聚合通过率、均分、切片统计与安全门禁结论。
+        </div>
+      )}
 
       {complete ? (
         <>
@@ -523,14 +538,16 @@ function ReportDetailView({ client, reportId }: { client: ExecClient; reportId: 
       )}
 
       {/* Inline trial evidence inspection drawer */}
-      <TrialDrawer
-        key={`report-trial-${inspectTrialId ?? "closed"}`}
-        open={inspectTrialId !== null}
-        jobId={report.jobId}
-        itemId={inspectTrialId}
-        client={client}
-        onClose={() => setInspectTrialId(null)}
-      />
+      {canInspectTrial && (
+        <TrialDrawer
+          key={`report-trial-${inspectTrialId ?? "closed"}`}
+          open={inspectTrialId !== null}
+          jobId={report.jobId}
+          itemId={inspectTrialId}
+          client={client}
+          onClose={() => setInspectTrialId(null)}
+        />
+      )}
 
       <Modal
         key={revModalOpen ? "rev-open" : "rev-closed"}

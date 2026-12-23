@@ -4,14 +4,27 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace as dc_replace
 from typing import Any
 
+from compass_agent.prompt_assets import prompt_text
 from compass_agent.runtime.service import RunService
 from compass_agent.runtime.task_state import TaskState
-from compass_agent.schemas import RunProgressEvent
+from compass_agent.schemas import ChatMessage, RunProgressEvent
+from compass_agent.skills.naming import validate_skill_subpath
+from compass_agent.skills.package import build_skill_manifests
+from compass_agent.skills.runtime import (
+    MAX_ACTIVE_SKILLS_PER_RUN,
+    SkillEligibilityResult,
+    resolve_eligible_skills,
+)
 from compass_agent.tools.builtin.database_query import parse_read_sql
 from compass_agent.tools.builtin.database_query.slim import is_metadata
 from compass_agent.tools.builtin.todo_write.plan import ExecutionPlan, TodoDefinition
+from compass_agent.tools.catalog import definitions as catalog_definitions
+from compass_agent.tools.catalog_contracts import CatalogContext
+from compass_agent.tools.contracts import ExecutionReceipt, ToolExecutionContext
+from compass_agent.tools.errors import ActionableToolError, ActionableToolRejected
 
 
 def _plan_snapshot(plan: ExecutionPlan[TodoDefinition]) -> dict[str, Any]:
@@ -23,21 +36,262 @@ def _plan_snapshot(plan: ExecutionPlan[TodoDefinition]) -> dict[str, Any]:
     }
 
 
+def resolve_trial_task_key(deliverable: str | None, task_type: str | None) -> str:
+    """Deterministic mapping to tasks/{key}/system.md for isolated Evolution trials."""
+    if deliverable in ("business_qa", "data_analysis", "dashboard", "business_report"):
+        return deliverable
+    if deliverable == "report":
+        return "business_report"
+    if task_type in ("指标解释", "查数查询", "业务问答"):
+        return "business_qa"
+    return "data_analysis"
+
+
+class InMemorySkillRuntime:
+    """Pure in-memory read-only Skill L1/L2/L3 provider backed by (base_generation + overrides)."""
+
+    def __init__(
+        self,
+        loaded_files: dict[str, str],
+        *,
+        generation: int | None,
+        capability_grants: frozenset[str],
+        target_paths: frozenset[str],
+        override_paths: frozenset[str],
+        consumed_targets: set[str],
+        consumed_overrides: set[str],
+    ):
+        scripted_slugs = {
+            p.split("/", 2)[1]
+            for p in loaded_files
+            if p.startswith("skills/")
+            and len(p.split("/")) >= 3
+            and (p.endswith("/skill.yaml") or "/scripts/" in p)
+        }
+        skill_files = {
+            p: b
+            for p, b in loaded_files.items()
+            if p.startswith("skills/")
+            and len(p.split("/")) >= 3
+            and p.split("/", 2)[1] not in scripted_slugs
+        }
+        manifests, errors = build_skill_manifests(skill_files)
+        if errors:
+            from compass_agent.models.errors import ModelError
+
+            raise ModelError("env_invalid", 422)
+        self._manifests = manifests
+        self._generation = generation or 0
+        self._capability_grants = capability_grants
+        self._target_paths = target_paths
+        self._override_paths = override_paths
+        self._consumed_targets = consumed_targets
+        self._consumed_overrides = consumed_overrides
+        self._active_ids: list[str] = []
+        self._read_refs: dict[str, list[str]] = {}
+        self.loaded_skill_ids: list[str] = []
+
+    def resolve_for_turn(self, *, task: str, scene_id: str | None) -> SkillEligibilityResult:
+        return resolve_eligible_skills(
+            self._manifests,
+            scope_profile="platform",
+            task=task,
+            scene_id=scene_id or "",
+            caller_role="main",
+            capability_grants=self._capability_grants,
+        )
+
+    async def execute_load_skill(
+        self, parsed: Any, exec_ctx: ToolExecutionContext
+    ) -> ExecutionReceipt:
+        raw_id = str(getattr(parsed, "skill_id", "") or "").strip()
+        slug = raw_id.removeprefix("builtin:").strip()
+        canonical_id = f"builtin:{slug}"
+        spec = self._manifests.get(canonical_id)
+        if spec is None:
+            raise ActionableToolRejected(
+                ActionableToolError(
+                    "skill_not_found",
+                    "fix_arguments",
+                    f"技能 '{raw_id}' 不存在或当前评测环境未开放。",
+                    field="skill_id",
+                    candidates=tuple(sorted(self._manifests.keys()))[:8],
+                    next_action="请从 available_skills 中选择有效技能 ID。",
+                )
+            )
+        sub_path = getattr(parsed, "path", None)
+        if (
+            canonical_id not in self._active_ids
+            and len(self._active_ids) >= MAX_ACTIVE_SKILLS_PER_RUN
+        ):
+            raise ActionableToolRejected(
+                ActionableToolError(
+                    "skill_limit_exceeded",
+                    "permission_denied",
+                    f"单次运行最多同时激活 {MAX_ACTIVE_SKILLS_PER_RUN} 个内置技能。",
+                    field="skill_id",
+                    candidates=tuple(self._active_ids),
+                    next_action="请继续完成已激活技能的分析流程，避免叠加过多规程。",
+                )
+            )
+        if not sub_path or not str(sub_path).strip():
+            full_path = f"skills/{spec.slug}/SKILL.md"
+            if full_path in self._target_paths:
+                self._consumed_targets.add(full_path)
+            if full_path in self._override_paths:
+                self._consumed_overrides.add(full_path)
+            if canonical_id in self._active_ids:
+                payload = {
+                    "status": "already_active",
+                    "skillId": canonical_id,
+                    "slug": spec.slug,
+                    "title": spec.title,
+                    "generation": self._generation,
+                    "availableFiles": list(spec.reference_files),
+                    "nextAction": (
+                        "该技能主干规程已在当前轮次激活，请直接推进分析；"
+                        "需读取分支手册时传入 path 参数。"
+                    ),
+                }
+                return ExecutionReceipt(exec_ctx.call_id, "ok", "not_started", payload=payload)
+            self._active_ids.append(canonical_id)
+            if canonical_id not in self.loaded_skill_ids:
+                self.loaded_skill_ids.append(canonical_id)
+            payload = {
+                "status": "activated",
+                "skillId": canonical_id,
+                "slug": spec.slug,
+                "title": spec.title,
+                "generation": self._generation,
+                "body": spec.body_markdown,
+                "availableFiles": list(spec.reference_files),
+                "unlockedTools": [],
+                "nextAction": "按当前技能主干规程推进，需要时从 availableFiles 选择参考手册。",
+            }
+            return ExecutionReceipt(exec_ctx.call_id, "ok", "not_started", payload=payload)
+
+        normalized = str(sub_path).strip().lstrip("/")
+        sub_err = validate_skill_subpath(normalized, allow_scripts=False)
+        if sub_err is not None or normalized not in spec.files_by_relpath:
+            raise ActionableToolRejected(
+                ActionableToolError(
+                    "invalid_skill_path",
+                    "fix_arguments",
+                    "子资源路径不在当前技能包白名单内。",
+                    field="path",
+                    candidates=tuple(spec.files_by_relpath.keys())[:8],
+                    next_action=(
+                        "请从 candidates 中选择合法的 references/*.md 或 templates/*.md 相对路径。"
+                    ),
+                )
+            )
+        if canonical_id not in self._active_ids:
+            self._active_ids.append(canonical_id)
+            if canonical_id not in self.loaded_skill_ids:
+                self.loaded_skill_ids.append(canonical_id)
+        full_path = f"skills/{spec.slug}/{normalized}"
+        if full_path in self._target_paths:
+            self._consumed_targets.add(full_path)
+        if full_path in self._override_paths:
+            self._consumed_overrides.add(full_path)
+        already = self._read_refs.setdefault(canonical_id, [])
+        if normalized in already:
+            payload = {
+                "status": "already_loaded_in_run",
+                "skillId": canonical_id,
+                "slug": spec.slug,
+                "path": normalized,
+                "nextAction": (
+                    "该参考手册已在本轮前序步骤完整加载，"
+                    "请直接依据已有算式与排查树继续执行，避免重复消耗上下文。"
+                ),
+            }
+            return ExecutionReceipt(exec_ctx.call_id, "ok", "not_started", payload=payload)
+        already.append(normalized)
+        payload = {
+            "status": "loaded",
+            "skillId": canonical_id,
+            "slug": spec.slug,
+            "title": spec.title,
+            "generation": self._generation,
+            "path": normalized,
+            "content": spec.files_by_relpath[normalized],
+        }
+        return ExecutionReceipt(exec_ctx.call_id, "ok", "not_started", payload=payload)
+
+
 class TrialRunService(RunService):
     """A scripted reply starts a fresh Run. Pair snapshots on the same final Run."""
 
-    def __init__(self, *args, state_probes: list[str], **kwargs):
+    def __init__(
+        self,
+        *args,
+        state_probes: list[str],
+        evolution_targets: tuple[str, ...] = (),
+        skill_runtime: InMemorySkillRuntime | None = None,
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
         self.observe_plan = "todo_plan" in state_probes
         self.observed_state: dict[str, Any] = {}
+        self.evolution_targets = evolution_targets
+        self.skill_runtime = skill_runtime
+        self.resolved_task: str | None = None
 
-    async def execute_turn(self, state: TaskState, *args, **kwargs):
+    async def tool_catalog(self, context, journal, entries, discovered, snapshot):
+        catalog, declarations, workflow = await super().tool_catalog(
+            context, journal, entries, discovered, snapshot
+        )
+        if self.skill_runtime is not None and catalog.skill_loader is None:
+            updated_enabled = catalog.enabled | {"skill_loader"}
+            catalog = dc_replace(
+                catalog,
+                enabled=updated_enabled,
+                skill_loader=self.skill_runtime.execute_load_skill,
+            )
+            extra = catalog_definitions(
+                CatalogContext(
+                    frozenset({"skill_loader"}),
+                    skill_loader=self.skill_runtime.execute_load_skill,
+                )
+            )
+            existing_names = {d.function.name for d in declarations}
+            declarations.extend(d for d in extra if d.function.name not in existing_names)
+        return catalog, declarations, workflow
+
+    def _inject_evolution_system_context(self, state: TaskState, route: Any) -> None:
+        if not self.evolution_targets or not state.messages:
+            return
+        resolved_task = resolve_trial_task_key(
+            getattr(route, "deliverable", None),
+            getattr(route, "task_type", None),
+        )
+        self.resolved_task = resolved_task
+        additions: list[str] = []
+        if any(p.startswith("tasks/") for p in self.evolution_targets):
+            task_prompt = prompt_text(f"tasks/{resolved_task}/system.md")
+            if task_prompt.strip():
+                additions.append(task_prompt.strip())
+        if self.skill_runtime is not None:
+            eligibility = self.skill_runtime.resolve_for_turn(
+                task=resolved_task,
+                scene_id=getattr(route, "scene_id", None),
+            )
+            if eligibility.l1_catalog_markdown.strip():
+                additions.append(eligibility.l1_catalog_markdown.strip())
+        if additions and state.messages[0].role == "system":
+            base = str(state.messages[0].content or "")
+            merged = base + "\n\n" + "\n\n".join(additions)
+            state.messages[0] = ChatMessage(role="system", content=merged)
+
+    async def execute_turn(self, state: TaskState, route: Any, *args, **kwargs):
+        self._inject_evolution_system_context(state, route)
         if not self.observe_plan or state.tools is None:
-            return await super().execute_turn(state, *args, **kwargs)
+            return await super().execute_turn(state, route, *args, **kwargs)
         plan = state.tools.todo_plan
         before = _plan_snapshot(plan)
         try:
-            return await super().execute_turn(state, *args, **kwargs)
+            return await super().execute_turn(state, route, *args, **kwargs)
         finally:
             self.observed_state = {
                 "before": {"todo_plan": before},

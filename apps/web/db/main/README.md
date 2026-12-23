@@ -6,6 +6,8 @@ Owner 为 `apps/web`，key 为 `web/main`；PostgreSQL 17，业务 schema `web`�
 
 [0019 → 0020](sql/upgrades/0019_evalops_decision_status__0020_evalops_experiment.sql) 新建工作区实验表。运行账号可查询、新建及更新定义字段，保留原运行与报告。课程数据替换需要单独执行受控重建。
 
+[0020 → 0021](sql/upgrades/0020_evalops_experiment__0021_evalops_evolution.sql) 新增持续评测与受控自进化 7 张表（`evalops_badcase`、`analysis_run_feedback`、`evalops_badcase_analysis`、`evalops_dataset_proposal`、`evalops_evolution_task`、`evalops_evolution_candidate`、`evalops_evolution_experiment`）。运行账号按最小列级权限授权，禁止 `DELETE`，且分析/提案两张表仅允许 `SELECT`/`INSERT` 追加写入；保留全部既有 EvalOps 评测集、标准与报告数据。
+
 运行连接使用 `WEB_DATABASE_URL`；迁移/受管账号工具使用 `WEB_MIGRATION_DATABASE_URL`，仅本地供应使用 `WEB_PROVISION_DATABASE_URL`。owner 为 NOLOGIN 的 `compass_web_owner`，迁移登录角色为 `compass_web_migrator`，应用为 `compass_web_runtime`。运行进程不持有管理连接。
 
 从 Compass 根执行：

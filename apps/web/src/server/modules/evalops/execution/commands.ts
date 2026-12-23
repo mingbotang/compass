@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { matchesSnapshot } from "../standards/dependencies";
 import { requirements } from "../../../../contracts/evalops-policy";
-import type { EvalBindingDraft, EvalJobBudget } from "../../../../contracts/evalops-execution";
+import type {
+  EvalBindingDraft,
+  EvalJobBudget,
+  EvalTargetConfig,
+} from "../../../../contracts/evalops-execution";
 import type { Rating, StandardMethod, Verdict } from "../../../../contracts/evalops-scoring";
 import { withTransaction, type SqlClient } from "../../../platform/db";
 import { ApplicationError, reject } from "../../../platform/errors";
@@ -30,6 +34,7 @@ import {
 } from "./preflight";
 import {
   boundGoldVersionSql,
+  isJobRestrictedHoldout,
   readAdmission,
   readJobDetail,
   readReportDetail,
@@ -220,6 +225,17 @@ export async function executeJobCommand(params: {
   }
 
   if (command.action === "prepare_clone") {
+    if (await isJobRestrictedHoldout(db, scope, command.sourceJobId)) {
+      reject("forbidden", "Holdout（test）受控进化终检任务不允许克隆重跑。");
+    }
+    const { rows: evoCheck } = await db.query<{ is_evo: boolean }>(
+      `SELECT (target_config #> '{targetA,evolution}') IS NOT NULL AS is_evo
+       FROM web.evalops_job WHERE tenant_id=$1 AND workspace_id=$2 AND job_id=$3`,
+      [scope.tenantId, scope.workspaceId, command.sourceJobId],
+    );
+    if (evoCheck[0]?.is_evo) {
+      reject("forbidden", "受控进化子运行请通过受控进化任务页管理，不支持克隆为普通实验。");
+    }
     const prepared = await prepareCloneJob(ctx, command.sourceJobId, agentAssets);
     return { result: prepared };
   }
@@ -574,6 +590,12 @@ export async function handleRetryTrialFlow(params: {
   commit: CommandCommitFn;
 }) {
   const { trusted, scope, actor, jobId, itemId, commit } = params;
+  const isHoldout = await withTransaction("query", (db) =>
+    isJobRestrictedHoldout(db, scope, jobId),
+  );
+  if (isHoldout) {
+    reject("forbidden", "Holdout（test）受控进化终检不允许单题重试，严禁泄露单题状态。");
+  }
   await verifyRetrySources(scope, actor, jobId, itemId);
   const client = createEvalAgentClient(trusted);
   const res = await client.retryTrial(itemId);
@@ -602,6 +624,12 @@ export async function handleRetryTrialFlow(params: {
   });
 
   await reconcileJobOnce(jobId);
+  try {
+    const { reopenEvolutionExperimentIfLinked } = await import("../evolution/orchestrator");
+    await reopenEvolutionExperimentIfLinked(scope, jobId);
+  } catch {
+    // Non-fatal: coordinator tick will also advance linked evolution tasks
+  }
   return {
     value: await withTransaction("query", (db) => readJobDetail(db, scope, jobId)),
     viewRevision: committed.viewRevision,
@@ -618,6 +646,12 @@ export async function handleRetryFailedFlow(params: {
   commit: CommandCommitFn;
 }) {
   const { trusted, scope, actor, jobId, maxTokens, maxCostMicrousd, commit } = params;
+  const isHoldout = await withTransaction("query", (db) =>
+    isJobRestrictedHoldout(db, scope, jobId),
+  );
+  if (isHoldout) {
+    reject("forbidden", "Holdout（test）受控进化终检限跑 1 次，不允许重试失败试次。");
+  }
   await verifyRetrySources(scope, actor, jobId);
   const client = createEvalAgentClient(trusted);
   const res = await client.retryJob(jobId, {
@@ -670,6 +704,12 @@ export async function handleRetryFailedFlow(params: {
   });
 
   await reconcileJobOnce(jobId);
+  try {
+    const { reopenEvolutionExperimentIfLinked } = await import("../evolution/orchestrator");
+    await reopenEvolutionExperimentIfLinked(scope, jobId);
+  } catch {
+    // Non-fatal: coordinator tick will also advance linked evolution tasks
+  }
   return {
     value: await withTransaction("query", (db) => readJobDetail(db, scope, jobId)),
     viewRevision: committed.viewRevision,
@@ -702,6 +742,12 @@ export async function handleSubmitReviewFlow(params: {
     rationale,
     commit,
   } = params;
+  const isHoldout = await withTransaction("query", (db) =>
+    isJobRestrictedHoldout(db, scope, jobId),
+  );
+  if (isHoldout) {
+    reject("forbidden", "Holdout（test）受控进化终检禁止人工单题复核，避免泄露测试集题目。");
+  }
   const client = createEvalAgentClient(trusted);
 
   // Fetch Agent raw observation OUTSIDE DB transaction so deterministic facts stay pinned!
@@ -868,6 +914,14 @@ export async function handleSubmitReviewFlow(params: {
 
     const detail = await readJobDetail(db, scope, jobId);
     return detail;
+  }).then(async (res) => {
+    try {
+      const { reopenEvolutionExperimentIfLinked } = await import("../evolution/orchestrator");
+      await reopenEvolutionExperimentIfLinked(scope, jobId);
+    } catch {
+      // Non-fatal: coordinator tick will pick up recovered validation jobs
+    }
+    return res;
   });
 }
 
@@ -884,6 +938,26 @@ export async function handleRegradeJobFlow(params: {
   commit: CommandCommitFn;
 }) {
   const { trusted, scope, actor, jobId, note, commit } = params;
+  const regradeBlocked = await withTransaction("query", async (db) => {
+    const { rows } = await db.query<{ is_evo: boolean; has_test: boolean }>(
+      `SELECT (j.target_config #> '{targetA,evolution}') IS NOT NULL AS is_evo,
+              EXISTS(
+                SELECT 1 FROM web.evalops_job_binding b
+                WHERE b.tenant_id=j.tenant_id AND b.workspace_id=j.workspace_id
+                  AND b.job_id=j.job_id AND b.partition='test'
+              ) AS has_test
+       FROM web.evalops_job j
+       WHERE j.tenant_id=$1 AND j.workspace_id=$2 AND j.job_id=$3`,
+      [scope.tenantId, scope.workspaceId, jobId],
+    );
+    return rows[0] ?? null;
+  });
+  if (regradeBlocked?.is_evo && regradeBlocked.has_test) {
+    reject("forbidden", "Holdout（test）受控进化终检禁止重新判分。");
+  }
+  if (regradeBlocked?.is_evo) {
+    reject("conflict", "受控进化子运行已与候选对比结果绑定，不允许独立重评。");
+  }
   const client = createEvalAgentClient(trusted);
 
   const loaded = await withTransaction("query", async (db) => {
@@ -1146,4 +1220,250 @@ export async function executeReportCommand(params: { ctx: Context; command: Repo
     return readReportDetail(db, scope, command.reportId);
   }
   reject("not_found");
+}
+
+/**
+ * Create an EvalOps Job specifically for the Controlled Evolution Pipeline:
+ * - Skips `saveExperiment()` (does not pollute Lesson 39's experiments table)
+ * - Injects `targetA.evolution` (`target_asset_paths` + optional `prompt_overrides`)
+ * - Includes `target_asset_paths` and `prompt_overrides` in `inputEnvDigest`
+ * - Enforces `repeatCount === 1` and workspace `evalops_ws_jobs` admission lock
+ */
+export async function createEvolutionEvalJob(params: {
+  ctx: Context;
+  name: string;
+  description: string;
+  idempotencyKey: string;
+  binding: EvalBindingDraft;
+  targetA: EvalTargetConfig;
+  judgeProviderId: string;
+  budget: EvalJobBudget;
+  agentAssets: Parameters<typeof executeJobCommand>[0]["agentAssets"];
+}): Promise<{ jobId: string }> {
+  const {
+    ctx,
+    name,
+    description,
+    idempotencyKey,
+    binding,
+    targetA,
+    judgeProviderId,
+    budget,
+    agentAssets,
+  } = params;
+  const { db, scope, actor } = ctx;
+  if (binding.repeatCount !== 1) {
+    reject("validation_failed", "首期受控进化子实验仅支持单次运行（repeatCount=1）。");
+  }
+
+  await db.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended('evalops_ws_jobs:' || $1::text, 0))`,
+    [scope.workspaceId],
+  );
+
+  const requestDigest = digest({
+    evolution: true,
+    name,
+    binding,
+    targetA,
+    judgeProviderId,
+    budget,
+  });
+  const { rows: dup } = await db.query<{ job_id: string; request_digest: string | null }>(
+    `SELECT job_id, target_config->>'requestDigest' AS request_digest
+     FROM web.evalops_job
+     WHERE tenant_id=$1 AND workspace_id=$2 AND idempotency_key=$3`,
+    [scope.tenantId, scope.workspaceId, idempotencyKey],
+  );
+  if (dup[0]) {
+    if (dup[0].request_digest !== requestDigest) {
+      reject("conflict", "受控进化子实验幂等键冲突。");
+    }
+    return { jobId: dup[0].job_id };
+  }
+
+  const preflightInput = {
+    mode: "single" as const,
+    bindings: [binding],
+    targetA,
+    targetB: null,
+    judgeProviderId,
+    budget,
+  };
+  const preflight = await runPreflight(ctx, preflightInput, {
+    ...agentAssets,
+    ...(await readAdmission(ctx)),
+  });
+  if (!preflight.publicResult.ok) {
+    reject("validation_failed", preflight.publicResult.blockers[0] ?? "受控进化子实验预检未通过。");
+  }
+
+  await lockPublishedStandard(ctx, binding);
+  const jobId = randomUUID();
+  const jobCode = `EVOJOB-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${jobId.slice(0, 6).toUpperCase()}`;
+  const modelById = new Map(agentAssets.models.map((m) => [m.providerId, m]));
+  const snapByNo = new Map(agentAssets.promptSnapshots.map((s) => [s.snapshotNo, s]));
+
+  const targetStorage: JobTargetStorage = {
+    description,
+    requestDigest,
+    targetA: {
+      ...targetA,
+      model_label: targetA.provider_id ? modelById.get(targetA.provider_id)?.apiModel : undefined,
+      prompt_label: targetA.prompt_snapshot_no
+        ? snapByNo.get(targetA.prompt_snapshot_no)?.label
+        : undefined,
+    },
+    targetB: null,
+    judgeProviderId,
+    judgeModelLabel: modelById.get(judgeProviderId)?.apiModel ?? null,
+    clonedFromJobId: null,
+    releaseSnapshotDigest: preflight.resolvedBindings[0].setContentDigest,
+  };
+
+  await db.query(
+    `INSERT INTO web.evalops_job (
+       job_id, tenant_id, workspace_id, job_code, name, idempotency_key,
+       comparison_mode, is_pilot, sampling_config, repeat_count,
+       target_config, budget_config, status, cloned_from_report_id, created_by
+     ) VALUES (
+       $1,$2,$3,$4,$5,$6,'single',$7,$8::jsonb,1,$9::jsonb,$10::jsonb,'queued',NULL,$11
+     )`,
+    [
+      jobId,
+      scope.tenantId,
+      scope.workspaceId,
+      jobCode,
+      name.slice(0, 120),
+      idempotencyKey,
+      binding.sampleStrategy !== "full",
+      JSON.stringify({ bindings: [binding] }),
+      JSON.stringify(targetStorage),
+      JSON.stringify(budget),
+      actor,
+    ],
+  );
+
+  for (const rb of preflight.resolvedBindings) {
+    const bindingId = randomUUID();
+    const memByCase: Record<string, Record<string, unknown>[]> = {};
+    const sourceDigestByCaseId: Record<string, string> = {};
+    for (const sm of rb.selectedMembers) {
+      if (sm.memoryFixtures.length) memByCase[sm.member.case_id] = sm.memoryFixtures;
+      if (sm.sourceMaterials) sourceDigestByCaseId[sm.member.case_id] = digest(sm.sourceMaterials);
+    }
+    const snapshot: BindingSnapshotStorage = {
+      setName: rb.setName,
+      setContentDigest: rb.setContentDigest,
+      standardName: rb.standardName,
+      standardDigest: rb.standardDigest,
+      dependencies: rb.dependencies,
+      standardDefinition: rb.standardDefinition,
+      ...(rb.outputSchema ? { outputSchema: rb.outputSchema } : {}),
+      sampleStrategy: rb.draft.sampleStrategy,
+      sampleCap: rb.draft.sampleCap ?? null,
+      sampleSeed: rb.seedUsed,
+      repeatCount: 1,
+      metrics: rb.draft.metrics,
+      explicitCaseIds: rb.draft.explicitCaseIds,
+      ...(Object.keys(memByCase).length ? { memoryFixturesByCaseId: memByCase } : {}),
+      ...(Object.keys(sourceDigestByCaseId).length ? { sourceDigestByCaseId } : {}),
+    };
+
+    await db.query(
+      `INSERT INTO web.evalops_job_binding (
+         binding_id, tenant_id, workspace_id, job_id, set_id, set_version,
+         method, method_version, partition, standard_id, standard_version,
+         judge_mode, pass_score, selected_member_ids, sample_count, binding_snapshot
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16::jsonb)`,
+      [
+        bindingId,
+        scope.tenantId,
+        scope.workspaceId,
+        jobId,
+        rb.draft.setId,
+        rb.draft.setVersion,
+        rb.method,
+        rb.methodVersion,
+        rb.draft.partition,
+        rb.draft.standardId,
+        rb.draft.standardVersion,
+        rb.judgeMode,
+        resolvePassScore(rb.standardDefinition),
+        JSON.stringify(rb.selectedMembers.map((x) => x.member.membership_id)),
+        rb.selectedMembers.length,
+        JSON.stringify(snapshot),
+      ],
+    );
+
+    for (const sm of rb.selectedMembers) {
+      const m = sm.member;
+      const g = sm.gold;
+
+      if (rb.draft.partition === "validation") {
+        await db.query(
+          `INSERT INTO web.evalops_family_usage (
+             tenant_id, workspace_id, set_id, membership_id, family_id, purpose
+           ) VALUES ($1,$2,$3,$4,$5,'tuning')
+           ON CONFLICT (tenant_id, workspace_id, membership_id, purpose) DO NOTHING`,
+          [
+            scope.tenantId,
+            scope.workspaceId,
+            rb.draft.setId,
+            m.membership_id,
+            m.family_id?.trim() || m.case_id,
+          ],
+        );
+      }
+
+      const inputEnvDigest = digest({
+        visible_input: m.visible_input,
+        environment: executionEnvironment(rb.method, m.environment, targetA, sm.sourceMaterials),
+        script: m.script,
+        ...(sm.sourceMaterials?.length ? { source_materials: sm.sourceMaterials } : {}),
+        ...(targetA.evolution
+          ? {
+              evolution_targets: targetA.evolution.target_asset_paths,
+              evolution_overrides: targetA.evolution.prompt_overrides ?? {},
+            }
+          : {}),
+      });
+
+      const jobItemId = randomUUID();
+      const trialKey = `${bindingId}:${m.membership_id}:r1:baseline`.slice(0, 128);
+      await db.query(
+        `INSERT INTO web.evalops_job_item (
+           job_item_id, tenant_id, workspace_id, job_id, binding_id,
+           trial_key, variant_id, membership_id, case_id, case_version,
+           external_case_ref, stratum, repeat_index, input_env_digest,
+           gold_id, expectation_revision, execution_status
+         ) VALUES ($1,$2,$3,$4,$5,$6,'baseline',$7,$8,$9,$10,$11,1,$12,$13,$14,'pending')`,
+        [
+          jobItemId,
+          scope.tenantId,
+          scope.workspaceId,
+          jobId,
+          bindingId,
+          trialKey,
+          m.membership_id,
+          m.case_id,
+          m.case_version,
+          m.external_id ?? m.case_id.slice(0, 12),
+          m.stratum ?? "",
+          inputEnvDigest,
+          m.gold_id,
+          g.expectation_revision,
+        ],
+      );
+    }
+  }
+
+  await auditEvalOps(db, scope, actor, "evolution.job.create", jobId, {
+    taskId: targetA.evolution?.task_id ?? "",
+    stage: targetA.evolution?.stage ?? "",
+    partition: binding.partition,
+    trials: preflight.publicResult.totalTrials,
+  });
+
+  return { jobId };
 }

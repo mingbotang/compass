@@ -4,7 +4,7 @@ status: active
 version: 0.0.1
 updated: 2026-12-23
 scope: cross-course-learner-project
-implementation_stage: lesson-39-eval-diagnosis-experiments
+implementation_stage: lesson-40-continuous-eval-release
 repository_url: https://github.com/shanggqm/compass
 scaffold_release: v0.0.1
 course_submodule_path: learner-kit/code/compass
@@ -30,6 +30,8 @@ canonical:
   evalops_standards_integration: docs/guides/references/eval-standards.md
   evalops_experiments_guide: docs/guides/lessons/lesson-39.md
   evalops_experiments_integration: docs/guides/references/eval-experiments.md
+  evalops_evolution_guide: docs/guides/lessons/lesson-40.md
+  evalops_evolution_integration: docs/guides/references/eval-evolution.md
   ai_dataset_guide: mai-specs/958-lesson-37-eval-dataset-construction/design/AI_DATASET_GUIDE.md
   memory_ops_guide: docs/guides/lessons/lesson-35.md
   memory_ops_materials: mai-specs/961-lesson-35-memoryops-self-evolution/learning-materials/README.md
@@ -63,6 +65,9 @@ canonical:
   evalops_experiments: mai-specs/956-lesson-39-eval-diagnosis-experiments/design/TECH_DESIGN.md
   evalops_experiment_code: mai-specs/956-lesson-39-eval-diagnosis-experiments/design/CODE_DESIGN.md
   evalops_experiment_acceptance: mai-specs/956-lesson-39-eval-diagnosis-experiments/IMPLEMENTATION.md
+  evalops_evolution: mai-specs/955-lesson-40-continuous-eval-release/design/TECH_DESIGN.md
+  evalops_evolution_code: mai-specs/955-lesson-40-continuous-eval-release/design/CODE_DESIGN.md
+  evalops_evolution_acceptance: mai-specs/955-lesson-40-continuous-eval-release/IMPLEMENTATION.md
   evalops_course_rebuild: apps/web/scripts/evalops-course.mjs
   evalops_current_examples: apps/web/tests/fixtures/evalops-current.json
   evalops_data_upgrade: apps/web/scripts/evalops-upgrade.mjs

@@ -353,3 +353,22 @@ WEB_TEST_EVALOPS_LIVE=true WEB_TEST_PRODUCTION_BUILD=true WEB_TEST_PORT=8110 pnp
 ```
 
 [第 39 课实施与浏览器验收记录](../../mai-specs/956-lesson-39-eval-diagnosis-experiments/IMPLEMENTATION.md)
+
+## 第 40 课 持续评测与受控进化
+
+[第 40 课跟随开发](../../docs/guides/lessons/lesson-40.md) · [持续评测与受控进化复验](../../docs/guides/references/eval-evolution.md) · [受控进化实施与验收记录](../../mai-specs/955-lesson-40-continuous-eval-release/IMPLEMENTATION.md)
+
+普通分析成员（持 `module.analysis`）可在 Chat 终态回答底部提交轮次反馈（`GET/POST /api/web/v1/analysis/runs/:runId/feedback`），由 Agent `feedback-context` 权威核验本人归属与终态，「有待改进」反馈自动汇入问题中心。工作区持有 `evalops.manage` 的成员从「管理与治理 → EvalOps → 受控进化」进入问题中心、进化任务与审阅发布视图。
+
+- **问题中心与防重洗晋升**：汇聚用户反馈、异常 Run、Validation 失败试次（硬禁 `test` 分区）与人工登记；调用通用 LLM（禁止 JEV）产出只追加 AI 诊断；确认后晋升至目标评测集 `validation` 分区并写入 `evalops_family_usage(purpose='exposed')`，`splitForPublish()` 锁死全历史分区防重洗。
+- **单资产迭代与串行配对验证**：新建任务必选 1 个 PromptOps Default-Deny 白名单资产（`shared/fragments/base.md`、`tasks/*/system.md` 或无脚本内置 Skill Markdown），由独立 `evoTickRunning` 串行调度 Smoke 与 Full Validation，双侧追踪 `consumed_target_paths` 并基于配对四分类、`SAFETY_GATES` 零容忍与受影响子集筛选候选。
+- **Holdout 脱敏终检与单目标原子发布**：每任务限 1 次显式触发 Holdout，自动终检避免 `borderline_score` 人工复核死锁，`sanitizeHoldoutSnapshot()` 在全部读、SSE、持久化与导出出口隐藏逐题明细并前置 403 拦截试次钻取与写操作。仅平台管理员（同持 `evalops.manage` 与 `promptops_manage`）可在完成 4 项审阅清单后执行单目标原子发布（`controlled_release`）与精准回滚（`controlled_rollback`）。
+
+Web 迁移至 `0021_evalops_evolution`（新增 7 表与列级最小权限，见 [Web 数据库说明](db/main/README.md)），Agent 迁移至 `0027`。在独立 `compass_web_test_*` 测试库执行单元测试、PostgreSQL 集成与浏览器验收：
+
+```bash
+pnpm test -F web -- tests/evalops-evolution.test.ts tests/unit/evalops-report-visibility.test.ts
+pnpm test:integration -F web -- tests/integration/migrations.integration.ts tests/integration/evalops-import.integration.ts tests/integration/evalops-evolution.integration.ts
+pnpm test:setup -F web -- --fixture teaching
+pnpm test:e2e -F web -- tests/e2e/evalops-evolution.spec.ts
+```

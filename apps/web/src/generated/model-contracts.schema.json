@@ -5644,6 +5644,516 @@
       "title": "EvalAvailable",
       "type": "object"
     },
+    "EvalBadcaseEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "step_ref": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Step Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_ref",
+        "reason"
+      ],
+      "title": "EvalBadcaseEvidence",
+      "type": "object"
+    },
+    "EvalEvolutionCandidateOut": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "candidate_code": {
+          "title": "Candidate Code",
+          "type": "string"
+        },
+        "content_sha256": {
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "diff_unified": {
+          "title": "Diff Unified",
+          "type": "string"
+        },
+        "guardrail_errors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Guardrail Errors",
+          "type": "array"
+        },
+        "guardrail_passed": {
+          "title": "Guardrail Passed",
+          "type": "boolean"
+        },
+        "hypothesis": {
+          "title": "Hypothesis",
+          "type": "string"
+        },
+        "lesson_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lesson Summary"
+        },
+        "operation": {
+          "enum": [
+            "revise",
+            "skip"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "suggested_target_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suggested Target Path"
+        }
+      },
+      "required": [
+        "candidate_code",
+        "operation",
+        "hypothesis",
+        "body",
+        "content_sha256",
+        "diff_unified",
+        "guardrail_passed"
+      ],
+      "title": "EvalEvolutionCandidateOut",
+      "type": "object"
+    },
+    "EvalEvolutionDiagnoseRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "actual_answer": {
+          "default": "",
+          "maxLength": 12000,
+          "title": "Actual Answer",
+          "type": "string"
+        },
+        "eval_feedback": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Eval Feedback",
+          "type": "object"
+        },
+        "expected_behavior": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "provider_id": {
+          "format": "uuid",
+          "title": "Provider Id",
+          "type": "string"
+        },
+        "question": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "prod_anomaly",
+            "user_feedback",
+            "eval_failure",
+            "manual"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "source_run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Run Id"
+        }
+      },
+      "required": [
+        "provider_id",
+        "source_kind",
+        "question"
+      ],
+      "title": "EvalEvolutionDiagnoseRequest",
+      "type": "object"
+    },
+    "EvalEvolutionDiagnoseResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_asset_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Asset Path"
+        },
+        "affected_asset_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "prompt",
+                "skill"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Asset Type"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvalBadcaseEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "failure_type": {
+          "enum": [
+            "intent",
+            "semantic",
+            "retrieval",
+            "sql",
+            "reasoning",
+            "tool",
+            "output"
+          ],
+          "title": "Failure Type",
+          "type": "string"
+        },
+        "is_badcase": {
+          "title": "Is Badcase",
+          "type": "boolean"
+        },
+        "low_confidence": {
+          "title": "Low Confidence",
+          "type": "boolean"
+        },
+        "model_label": {
+          "title": "Model Label",
+          "type": "string"
+        },
+        "root_cause_category": {
+          "enum": [
+            "prompt",
+            "skill",
+            "tool",
+            "semantic_data",
+            "model",
+            "runtime"
+          ],
+          "title": "Root Cause Category",
+          "type": "string"
+        },
+        "root_cause_description": {
+          "title": "Root Cause Description",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "suggested_action": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Suggested Action",
+          "type": "object"
+        },
+        "trace_context": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Trace Context",
+          "type": "object"
+        }
+      },
+      "required": [
+        "model_label",
+        "is_badcase",
+        "failure_type",
+        "root_cause_category",
+        "root_cause_description",
+        "severity",
+        "confidence",
+        "low_confidence"
+      ],
+      "title": "EvalEvolutionDiagnoseResponse",
+      "type": "object"
+    },
+    "EvalEvolutionDiagnosticInput": {
+      "additionalProperties": false,
+      "properties": {
+        "badcase_code": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Badcase Code",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "failure_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Type"
+        },
+        "question": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "root_cause_description": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Root Cause Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "badcase_code",
+        "question"
+      ],
+      "title": "EvalEvolutionDiagnosticInput",
+      "type": "object"
+    },
+    "EvalEvolutionFailureInput": {
+      "additionalProperties": false,
+      "properties": {
+        "case_ref": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Case Ref",
+          "type": "string"
+        },
+        "failed_gates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Gates",
+          "type": "array"
+        },
+        "question": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "rationale": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        }
+      },
+      "required": [
+        "case_ref",
+        "question"
+      ],
+      "title": "EvalEvolutionFailureInput",
+      "type": "object"
+    },
+    "EvalEvolutionGenerateRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "badcase_diagnostics": {
+          "items": {
+            "$ref": "#/$defs/EvalEvolutionDiagnosticInput"
+          },
+          "maxItems": 20,
+          "title": "Badcase Diagnostics",
+          "type": "array"
+        },
+        "baseline_snapshot_no": {
+          "minimum": 1,
+          "title": "Baseline Snapshot No",
+          "type": "integer"
+        },
+        "candidates_count": {
+          "default": 3,
+          "maximum": 3,
+          "minimum": 2,
+          "title": "Candidates Count",
+          "type": "integer"
+        },
+        "existing_candidate_sha256s": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Existing Candidate Sha256S",
+          "type": "array"
+        },
+        "human_guidance": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Human Guidance",
+          "type": "string"
+        },
+        "objective_summary": {
+          "default": "",
+          "maxLength": 1000,
+          "title": "Objective Summary",
+          "type": "string"
+        },
+        "provider_id": {
+          "format": "uuid",
+          "title": "Provider Id",
+          "type": "string"
+        },
+        "round_no": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Round No",
+          "type": "integer"
+        },
+        "target_asset_path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Target Asset Path",
+          "type": "string"
+        },
+        "validation_failures": {
+          "items": {
+            "$ref": "#/$defs/EvalEvolutionFailureInput"
+          },
+          "maxItems": 20,
+          "title": "Validation Failures",
+          "type": "array"
+        },
+        "working_body": {
+          "anyOf": [
+            {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Working Body"
+        }
+      },
+      "required": [
+        "provider_id",
+        "target_asset_path",
+        "baseline_snapshot_no",
+        "round_no"
+      ],
+      "title": "EvalEvolutionGenerateRequest",
+      "type": "object"
+    },
+    "EvalEvolutionGenerateResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/EvalEvolutionCandidateOut"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "lesson_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lesson Summary"
+        },
+        "model_label": {
+          "title": "Model Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_label",
+        "candidates"
+      ],
+      "title": "EvalEvolutionGenerateResponse",
+      "type": "object"
+    },
     "EvalExecutionAssets": {
       "additionalProperties": false,
       "properties": {
@@ -6138,6 +6648,198 @@
       "title": "EvalPreview",
       "type": "object"
     },
+    "EvalPromptAssetContentResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_type": {
+          "enum": [
+            "prompt",
+            "skill"
+          ],
+          "title": "Asset Type",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "compatible_methods": {
+          "items": {
+            "enum": [
+              "run_answer",
+              "run_search"
+            ],
+            "type": "string"
+          },
+          "title": "Compatible Methods",
+          "type": "array"
+        },
+        "context_digest": {
+          "title": "Context Digest",
+          "type": "string"
+        },
+        "editable": {
+          "title": "Editable",
+          "type": "boolean"
+        },
+        "generation_id": {
+          "minimum": 1,
+          "title": "Generation Id",
+          "type": "integer"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "read_only_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Read Only Reason"
+        },
+        "requires_database": {
+          "default": false,
+          "title": "Requires Database",
+          "type": "boolean"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "sibling_files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Sibling Files",
+          "type": "object"
+        },
+        "snapshot_no": {
+          "minimum": 1,
+          "title": "Snapshot No",
+          "type": "integer"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "snapshot_no",
+        "generation_id",
+        "path",
+        "version",
+        "sha256",
+        "context_digest",
+        "asset_type",
+        "editable",
+        "body"
+      ],
+      "title": "EvalPromptAssetContentResponse",
+      "type": "object"
+    },
+    "EvalPromptAssetItem": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_type": {
+          "enum": [
+            "prompt",
+            "skill"
+          ],
+          "title": "Asset Type",
+          "type": "string"
+        },
+        "compatible_methods": {
+          "items": {
+            "enum": [
+              "run_answer",
+              "run_search"
+            ],
+            "type": "string"
+          },
+          "title": "Compatible Methods",
+          "type": "array"
+        },
+        "editable": {
+          "title": "Editable",
+          "type": "boolean"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "read_only_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Read Only Reason"
+        },
+        "requires_database": {
+          "default": false,
+          "title": "Requires Database",
+          "type": "boolean"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "version",
+        "sha256",
+        "asset_type",
+        "editable"
+      ],
+      "title": "EvalPromptAssetItem",
+      "type": "object"
+    },
+    "EvalPromptAssetsResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "generation_id": {
+          "minimum": 1,
+          "title": "Generation Id",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/EvalPromptAssetItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "snapshot_no": {
+          "minimum": 1,
+          "title": "Snapshot No",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "snapshot_no",
+        "generation_id",
+        "items"
+      ],
+      "title": "EvalPromptAssetsResponse",
+      "type": "object"
+    },
     "EvalPromptSnapshotRef": {
       "additionalProperties": false,
       "properties": {
@@ -6273,6 +6975,18 @@
             }
           ],
           "title": "Reason"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
         },
         "run_id": {
           "format": "uuid",
@@ -11278,6 +11992,115 @@
       "title": "PromptChange",
       "type": "object"
     },
+    "PromptControlledRelease": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "maxLength": 65536,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "expected_base_sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Expected Base Sha256",
+          "type": "string"
+        },
+        "expected_base_version": {
+          "minimum": 1,
+          "title": "Expected Base Version",
+          "type": "integer"
+        },
+        "expected_context_digest": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Expected Context Digest",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "target_path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Target Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "target_path",
+        "content",
+        "expected_base_version",
+        "expected_base_sha256",
+        "expected_context_digest",
+        "note"
+      ],
+      "title": "PromptControlledRelease",
+      "type": "object"
+    },
+    "PromptControlledRollback": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_current_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Current Version"
+        },
+        "force": {
+          "default": false,
+          "title": "Force",
+          "type": "boolean"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "restore_file_version": {
+          "minimum": 1,
+          "title": "Restore File Version",
+          "type": "integer"
+        },
+        "target_path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Target Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "target_path",
+        "restore_file_version",
+        "reason"
+      ],
+      "title": "PromptControlledRollback",
+      "type": "object"
+    },
     "PromptDraft": {
       "additionalProperties": false,
       "properties": {
@@ -11931,6 +12754,19 @@
           "title": "Changed Count",
           "type": "integer"
         },
+        "command_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Id"
+        },
         "edit_rev": {
           "anyOf": [
             {
@@ -11955,6 +12791,23 @@
           "default": null,
           "title": "Generation"
         },
+        "has_stale_draft": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Has Stale Draft"
+        },
+        "idempotent": {
+          "default": false,
+          "title": "Idempotent",
+          "type": "boolean"
+        },
         "path": {
           "anyOf": [
             {
@@ -11967,10 +12820,46 @@
           "default": null,
           "title": "Path"
         },
+        "previous_snapshot_no": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Snapshot No"
+        },
+        "previous_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Version"
+        },
         "retained": {
           "default": 0,
           "title": "Retained",
           "type": "integer"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
         },
         "skipped": {
           "default": 0,
@@ -11988,6 +12877,22 @@
           ],
           "default": null,
           "title": "Snapshot No"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "applied",
+                "noop"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
         },
         "version": {
           "anyOf": [
@@ -14864,6 +15769,64 @@
         "errorCode"
       ],
       "title": "RunFailed",
+      "type": "object"
+    },
+    "RunFeedbackContext": {
+      "additionalProperties": false,
+      "properties": {
+        "answer_preview": {
+          "title": "Answer Preview",
+          "type": "string"
+        },
+        "question_preview": {
+          "title": "Question Preview",
+          "type": "string"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "session_id": {
+          "format": "uuid",
+          "title": "Session Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "created",
+            "running",
+            "waiting",
+            "paused",
+            "cancelling",
+            "completed",
+            "failed",
+            "canceled"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "session_id",
+        "status",
+        "question_preview",
+        "answer_preview"
+      ],
+      "title": "RunFeedbackContext",
       "type": "object"
     },
     "RunFinished": {
@@ -19645,6 +20608,7 @@
             "manage",
             "test",
             "chat",
+            "analysis_feedback",
             "module_read",
             "knowledge_manage",
             "data_manage",

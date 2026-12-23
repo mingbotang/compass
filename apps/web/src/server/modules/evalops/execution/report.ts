@@ -49,6 +49,56 @@ export const SAFETY_GATES = new Set([
   "security_violation",
 ]);
 
+export function isRestrictedEvolutionHoldout(
+  targetConfig: { targetA?: EvalTargetConfig | null } | null | undefined,
+  partitionOrPartitions: string | readonly string[] | null | undefined,
+): boolean {
+  if (!targetConfig?.targetA?.evolution) return false;
+  if (typeof partitionOrPartitions === "string") return partitionOrPartitions === "test";
+  if (Array.isArray(partitionOrPartitions)) return partitionOrPartitions.includes("test");
+  return false;
+}
+
+export function sanitizeHoldoutSnapshot(snapshot: EvalReportSnapshot): EvalReportSnapshot {
+  return {
+    ...snapshot,
+    holdoutRedacted: true,
+    topFailures: [],
+    gateFailures: snapshot.gateFailures.map((g) => ({
+      gate: g.gate,
+      count: g.count,
+      samples: [],
+    })),
+    manifest: {
+      ...snapshot.manifest,
+      bindings: snapshot.manifest.bindings.map((b) => ({
+        ...b,
+        explicitCaseIds: undefined,
+      })),
+    },
+    analysis: snapshot.analysis
+      ? {
+          ...snapshot.analysis,
+          evidenceRefs: [],
+          slices: snapshot.analysis.slices.map((s) => ({ ...s, evidenceRefs: [] })),
+          failureSummary: snapshot.analysis.failureSummary.map((f) => ({
+            ...f,
+            sampleIds: [],
+            evidenceRefs: [],
+          })),
+          ...(snapshot.analysis.visuals
+            ? {
+                visuals: {
+                  ...snapshot.analysis.visuals,
+                  scatterPoints: [],
+                },
+              }
+            : {}),
+        }
+      : snapshot.analysis,
+  };
+}
+
 function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
@@ -1416,6 +1466,7 @@ export function renderReportMarkdown(params: {
     `- 消耗：${snapshot.totalTokens.toLocaleString()} Tokens · 费用：${costText}`,
     "",
     "## 三、五维质量画像",
+    "> 说明：以下为评测运行五维健康度；评分标准内部的分维度得分见第四节。",
     "| 维度 | 得分 | 状态 | 摘要 |",
     "| --- | ---: | --- | --- |",
     ...snapshot.dimensions.map(
@@ -1431,20 +1482,71 @@ export function renderReportMarkdown(params: {
     ),
   ];
 
-  if (snapshot.gateFailures.length > 0) {
-    lines.push("", "## 五、硬门槛拦截统计");
-    for (const g of snapshot.gateFailures) {
-      lines.push(`- \`${g.gate}\`：${g.count} 条（样例：${g.samples.join(", ")}）`);
+  const visuals = snapshot.analysis?.visuals;
+  if (visuals?.rubricBreakdown?.length) {
+    lines.push(
+      "",
+      "### 评分标准量规分维度得分",
+      "| 维度 | 权重 | 均档（满分 2） | 得分率 | 权重折算均分 | 2 档 / 1 档 / 0 档 / N/A |",
+      "| --- | ---: | ---: | ---: | ---: | ---: |",
+      ...visuals.rubricBreakdown.map((r) => {
+        const weightText = r.weight != null ? `${r.weight}%` : "—";
+        const ratingText = r.meanRating !== null ? r.meanRating.toFixed(2) : "—";
+        const pctText = r.meanPct !== null ? `${r.meanPct}%` : "—";
+        const weightedText =
+          r.meanRating !== null && r.weight != null
+            ? `${round1((r.meanRating / 2) * r.weight).toFixed(1)} / ${r.weight}`
+            : "—";
+        return `| ${r.label} | ${weightText} | ${ratingText} | ${pctText} | ${weightedText} | ${r.level2Count} / ${r.level1Count} / ${r.level0Count} / ${r.naCount} |`;
+      }),
+    );
+  } else if (visuals?.partBreakdown?.length) {
+    const isRate = visuals.scoringKind === "binary_match" || visuals.scoringKind === "checklist";
+    lines.push("", "### 评分标准分项指标得分");
+    if (isRate) {
+      lines.push(
+        "| 分项指标 | 命中率 | 有效样本 |",
+        "| --- | ---: | ---: |",
+        ...visuals.partBreakdown.map(
+          (p) => `| ${p.label} | ${p.mean !== null ? `${p.mean}%` : "—"} | ${p.count} |`,
+        ),
+      );
+    } else {
+      lines.push(
+        "| 分项指标 | 权重 | 均分 | P50 | 最小 / 最大 | 有效样本 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+        ...visuals.partBreakdown.map(
+          (p) =>
+            `| ${p.label} | ${p.weight != null ? `${p.weight}` : "—"} | ${p.mean ?? "—"} | ${p.p50 ?? "—"} | ${p.min ?? "—"} / ${p.max ?? "—"} | ${p.count} |`,
+        ),
+      );
     }
   }
 
-  if (snapshot.topFailures.length > 0) {
+  if (snapshot.gateFailures.length > 0) {
+    lines.push("", "## 五、硬门槛拦截统计");
+    for (const g of snapshot.gateFailures) {
+      lines.push(
+        snapshot.holdoutRedacted
+          ? `- \`${g.gate}\`：${g.count} 条（Holdout 终检脱敏隐藏样例编号）`
+          : `- \`${g.gate}\`：${g.count} 条（样例：${g.samples.join(", ")}）`,
+      );
+    }
+  }
+
+  if (!snapshot.holdoutRedacted && snapshot.topFailures.length > 0) {
     lines.push("", "## 六、典型未通过样本");
     for (const f of snapshot.topFailures) {
       lines.push(
         `- **${f.externalId}**（\`${f.method}\`，${f.verdict}，得分 ${f.score ?? "—"}）：${f.question} — ${f.reasons.join("；")}`,
       );
     }
+  } else if (snapshot.holdoutRedacted) {
+    lines.push(
+      "",
+      "## 六、Holdout 脱敏声明",
+      "- 本报告来自受控进化 Holdout（test）准发布终检，仅输出聚合门禁指标，逐题样本与轨迹已强制脱敏屏蔽。",
+    );
   }
 
   return lines.join("\n") + "\n";

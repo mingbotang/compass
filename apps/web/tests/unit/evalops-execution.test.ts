@@ -24,11 +24,11 @@ import {
 import {
   buildComparePairs,
   buildReportSnapshot,
-  buildReportVisuals,
   computeDenominator,
   computeRecommendation,
   detectFirstDivergence,
   renderReportMarkdown,
+  sanitizeHoldoutSnapshot,
 } from "../../src/server/modules/evalops/execution/report";
 import { selectMembers } from "../../src/server/modules/evalops/execution/sampling";
 import { executionSourceDigest } from "../../src/server/modules/evalops/standards/dependencies";
@@ -1141,7 +1141,7 @@ describe("EvalOps execution engine (Lesson 39)", () => {
     ).toBeNull();
   });
 
-  it("builds score histogram, rubric/part breakdowns, stability, strata, and scatterPoints", () => {
+  it("builds score histogram, rubric/part breakdowns, stability, strata, and redacts Holdout scatterPoints", () => {
     const answerDef = fromTemplate("run_answer");
     const baseItem = makeItem("A", "passed", 92);
     const items: EvalJobItemView[] = [
@@ -1244,14 +1244,48 @@ describe("EvalOps execution engine (Lesson 39)", () => {
     expect(visuals?.stratumBreakdown[0]).toMatchObject({ passRate: 0, judgedCount: 1 });
     expect(visuals?.stratumBreakdown[1]).toMatchObject({ passRate: 0.5, judgedCount: 2 });
 
-    // Scatter points capture hardGateFailed flag
+    // Scatter points capture hardGateFailed flag and wipe cleanly under Holdout sanitization
     expect(visuals?.scatterPoints).toHaveLength(3);
     expect(visuals?.scatterPoints.find((p) => p.externalId === "C002")?.hardGateFailed).toBe(true);
+    const sanitized = sanitizeHoldoutSnapshot(snap);
+    expect(sanitized.analysis?.visuals?.scatterPoints).toEqual([]);
+    expect(sanitized.analysis?.visuals?.rubricBreakdown).toHaveLength(5);
+
+    // Markdown export includes per-dimension rubric breakdown (even under Holdout redaction)
+    const rubricMd = renderReportMarkdown({
+      reportId: "r-rubric",
+      revisionNo: 1,
+      triggerReason: "auto_freeze",
+      note: null,
+      createdAt: "2026-12-23T00:00:00Z",
+      snapshot: snap,
+    });
+    expect(rubricMd).toContain("### 评分标准量规分维度得分");
+    expect(rubricMd).toContain("| 任务完成度 | 25% |");
+    expect(rubricMd).toContain("| 内容正确性 | 30% |");
+    expect(rubricMd).toContain("| 证据与推理质量 | 15% |");
+    expect(rubricMd).toContain("1 / 1 / 1 / 0");
 
     // Weighted retrieval parts & repeated stability
     const memDef = fromTemplate("search_memory");
-    const memVisuals = buildReportVisuals({
-      evalArmItems: [
+    const memSnap = buildReportSnapshot({
+      jobId: "j-mem",
+      jobName: "Memory 检索分项",
+      mode: "single",
+      targetA: {},
+      targetB: null,
+      judgeModelLabel: null,
+      cancelReason: null,
+      bindings: [
+        {
+          ...repeatedBinding,
+          method: "search_memory",
+          repeatCount: 2,
+          plannedCases: 1,
+          plannedTrials: 2,
+        },
+      ],
+      items: [
         {
           ...baseItem,
           itemId: "m1",
@@ -1281,17 +1315,9 @@ describe("EvalOps execution engine (Lesson 39)", () => {
           },
         },
       ],
-      bindings: [
-        {
-          ...repeatedBinding,
-          method: "search_memory",
-          repeatCount: 2,
-          plannedCases: 1,
-          plannedTrials: 2,
-        },
-      ],
       standardDefinition: memDef,
     });
+    const memVisuals = memSnap.analysis!.visuals!;
     expect(memVisuals.scoringKind).toBe("weighted_metrics");
     expect(memVisuals.passScore).toBe(80);
     expect(memVisuals.partBreakdown.find((p) => p.id === "recall")).toMatchObject({
@@ -1308,5 +1334,15 @@ describe("EvalOps execution engine (Lesson 39)", () => {
       allFailed: 0,
       incomplete: 0,
     });
+    const memMd = renderReportMarkdown({
+      reportId: "r-mem",
+      revisionNo: 1,
+      triggerReason: "auto_freeze",
+      note: null,
+      createdAt: "2026-12-23T00:00:00Z",
+      snapshot: memSnap,
+    });
+    expect(memMd).toContain("### 评分标准分项指标得分");
+    expect(memMd).toContain("| 召回率 | 60 | 45 |");
   });
 });

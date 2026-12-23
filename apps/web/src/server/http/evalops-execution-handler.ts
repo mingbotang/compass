@@ -19,6 +19,7 @@ import {
 import { reconcileJobOnce } from "../modules/evalops/execution/coordinator";
 import {
   exportReportFile,
+  isJobRestrictedHoldout,
   listJobs,
   listReports,
   readComparePairDetail,
@@ -52,6 +53,7 @@ const jobListFilter = z.strictObject({
   q: z.string().trim().max(200).optional(),
   status: z.string().trim().max(40).optional(),
   mode: z.enum(["single", "compare"]).optional(),
+  origin: z.enum(["all", "experiment", "evolution"]).optional(),
 });
 
 const reportListFilter = z.strictObject({
@@ -59,6 +61,7 @@ const reportListFilter = z.strictObject({
   recommendation: z.enum(["PASS", "REVIEW", "BLOCK", "INVALID", "go", "hold", "no_go"]).optional(),
   mode: z.enum(["single", "compare"]).optional(),
   rangeDays: z.coerce.number().int().min(1).max(365).optional(),
+  origin: z.enum(["all", "experiment", "evolution"]).optional(),
 });
 
 const attemptQuery = z.strictObject({
@@ -328,11 +331,20 @@ export async function handleEvalExecution(
       return jsonResponse(result.value, result.viewRevision);
     }
 
-    // 5. GET /evalops/jobs/:id/trials/:itemId
+    // 5. GET /evalops/jobs/:id/trials/:itemId (Pre-check Holdout BEFORE calling Agent!)
     if (trialDetailMatch && method === "GET") {
       const jobId = uuid.parse(trialDetailMatch[1]);
       const itemId = uuid.parse(trialDetailMatch[2]);
       const q = attemptQuery.parse(params);
+      const { value: isHoldout } = await execute(token, "query", ({ db }) =>
+        isJobRestrictedHoldout(db, scope, jobId),
+      );
+      if (isHoldout) {
+        reject(
+          "forbidden",
+          "Holdout（test）终检分区禁止查看逐题样本与轨迹明细，请仅依据聚合通过率与门禁结果决策。",
+        );
+      }
       let agentDetail = null;
       try {
         agentDetail = await agentClient.trialDetail(itemId, q.attempt);
@@ -345,11 +357,21 @@ export async function handleEvalExecution(
       return jsonResponse(result.value, result.viewRevision);
     }
 
-    // 6. GET /evalops/jobs/:id/pairs/:pairKey
+    // 6. GET /evalops/jobs/:id/pairs/:pairKey (Pre-check Holdout BEFORE calling Agent!)
     if (pairDetailMatch && method === "GET") {
       const jobId = uuid.parse(pairDetailMatch[1]);
       const pairKey = decodeURIComponent(pairDetailMatch[2]);
       z.strictObject({}).parse(params);
+
+      const { value: isHoldout } = await execute(token, "query", ({ db }) =>
+        isJobRestrictedHoldout(db, scope, jobId),
+      );
+      if (isHoldout) {
+        reject(
+          "forbidden",
+          "Holdout（test）终检分区禁止查看逐题对比明细，请仅依据聚合门禁指标决策。",
+        );
+      }
 
       const { value: jobDetail } = await execute(token, "query", ({ db }) =>
         readJobDetail(db, scope, jobId),
@@ -438,6 +460,22 @@ export async function handleEvalExecution(
       };
       let available = new Map<string, { run_id: string; revision: string; run_ids: string[] }>();
 
+      if (cmd.action === "prepare_clone") {
+        await execute(token, "query", async ({ db }) => {
+          if (await isJobRestrictedHoldout(db, scope, cmd.sourceJobId)) {
+            reject("forbidden", "Holdout（test）受控进化终检任务不允许克隆重跑。");
+          }
+          const { rows: evoCheck } = await db.query<{ is_evo: boolean }>(
+            `SELECT (target_config #> '{targetA,evolution}') IS NOT NULL AS is_evo
+             FROM web.evalops_job WHERE tenant_id=$1 AND workspace_id=$2 AND job_id=$3`,
+            [scope.tenantId, scope.workspaceId, cmd.sourceJobId],
+          );
+          if (evoCheck[0]?.is_evo) {
+            reject("forbidden", "受控进化子运行请通过受控进化任务页管理，不支持克隆为普通实验。");
+          }
+        });
+      }
+
       if (
         cmd.action === "preflight" ||
         cmd.action === "create" ||
@@ -500,7 +538,7 @@ export async function handleEvalExecution(
       return jsonResponse(result.value, result.viewRevision);
     }
 
-    // 9b. GET /evalops/reports/:id/analytics (business-dimension pivot facts)
+    // 9b. GET /evalops/reports/:id/analytics (business-dimension pivot facts, Holdout-redacted)
     if (reportAnalyticsMatch && method === "GET") {
       const reportId = uuid.parse(reportAnalyticsMatch[1]);
       const q = reportDetailQuery.parse(params);

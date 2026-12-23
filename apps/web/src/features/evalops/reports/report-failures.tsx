@@ -46,7 +46,9 @@ export function ReportFailuresTab({
               <h3>硬门槛拦截帕累托</h3>
               <p className="rep-card-sub">
                 {gateFailures.length > 0
-                  ? "按拦截次数降序排列，点击柱条或下方标签可联动筛选样本"
+                  ? snap.holdoutRedacted
+                    ? "按拦截次数降序统计，Holdout 报告仅展示聚合计数"
+                    : "按拦截次数降序排列，点击柱条或下方标签可联动筛选样本"
                   : "所有已检查的权限、安全与过程硬门槛均未触发拦截"}
               </p>
             </div>
@@ -59,9 +61,13 @@ export function ReportFailuresTab({
           <GateParetoChart
             gateFailures={gateFailures}
             selectedGate={selectedGate}
-            onSelectGate={(gate) => setSelectedGate((prev) => (prev === gate ? null : gate))}
+            onSelectGate={
+              snap.holdoutRedacted
+                ? undefined
+                : (gate) => setSelectedGate((prev) => (prev === gate ? null : gate))
+            }
           />
-          {gateFailures.length > 0 && (
+          {gateFailures.length > 0 && !snap.holdoutRedacted && (
             <div className="rep-filter-pills" role="group" aria-label="按硬门槛筛选失败样本">
               <button
                 type="button"
@@ -110,16 +116,25 @@ export function ReportFailuresTab({
               典型未通过与异常样本
               {selectedGate ? ` · ${gateLabel(selectedGate)}` : ""}
             </h3>
-            <p className="rep-card-sub">展示最多 12 条典型异常样本，点击可直接展开试次证据抽屉</p>
+            <p className="rep-card-sub">
+              {snap.holdoutRedacted
+                ? "Holdout 终检报告严格屏蔽逐题样本与轨迹引用"
+                : `展示最多 12 条典型异常样本，点击可直接展开试次证据抽屉`}
+            </p>
           </div>
-          {topFailures.length > 0 && (
+          {!snap.holdoutRedacted && topFailures.length > 0 && (
             <a className="exec-link-btn" href={`#jobs/${report.jobId}`}>
               前往运行页查看全部试次
             </a>
           )}
         </div>
 
-        {visibleFailures.length === 0 ? (
+        {snap.holdoutRedacted ? (
+          <div className="exec-banner info" role="status" style={{ marginBottom: 0 }}>
+            本报告来自受控进化
+            Holdout（test）防过拟合验收，已脱敏隐藏逐题样本明细与失败样例编号。请结合上方聚合门禁统计与五维画像决策。
+          </div>
+        ) : visibleFailures.length === 0 ? (
           <p className="exec-sub" style={{ margin: 0 }}>
             {selectedGate
               ? `当前典型失败样本中未命中「${gateLabel(selectedGate)}」，可点击「清除筛选」或前往关联运行查看全部试次。`

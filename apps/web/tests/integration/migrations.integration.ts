@@ -1116,9 +1116,47 @@ it("upgrades 0014 with one standard version table and preserves immutable public
         to: "0020_evalops_experiment",
       }),
     ).toBe("applied");
+    expect(await migrate({ url, mode, from: "0020_evalops_experiment" })).toBe("applied");
     expect(await migrate({ url })).toBe("already_applied");
     const db = await connectManaged(url);
     try {
+      // Verify 0021 least-privilege grants across all 7 evolution tables (no DELETE; append-only on analysis & proposal)
+      for (const tbl of [
+        "evalops_badcase",
+        "analysis_run_feedback",
+        "evalops_badcase_analysis",
+        "evalops_dataset_proposal",
+        "evalops_evolution_task",
+        "evalops_evolution_candidate",
+        "evalops_evolution_experiment",
+      ]) {
+        expect(
+          (
+            await db.query(
+              `SELECT has_table_privilege('compass_web_runtime','web.${tbl}','DELETE') AS removable,
+                      has_table_privilege('compass_web_runtime','web.${tbl}','SELECT') AS readable,
+                      has_table_privilege('compass_web_runtime','web.${tbl}','INSERT') AS insertable`,
+            )
+          ).rows,
+        ).toEqual([{ removable: false, readable: true, insertable: true }]);
+      }
+      for (const appendOnly of ["evalops_badcase_analysis", "evalops_dataset_proposal"]) {
+        expect(
+          (
+            await db.query(
+              `SELECT has_table_privilege('compass_web_runtime','web.${appendOnly}','UPDATE') AS editable`,
+            )
+          ).rows,
+        ).toEqual([{ editable: false }]);
+      }
+      expect(
+        (
+          await db.query(
+            `SELECT has_column_privilege('compass_web_runtime','web.evalops_evolution_task','tenant_id','UPDATE') AS reassign,
+                    has_column_privilege('compass_web_runtime','web.evalops_evolution_task','status','UPDATE') AS editable`,
+          )
+        ).rows,
+      ).toEqual([{ reassign: false, editable: true }]);
       expect(
         (
           await db.query(
