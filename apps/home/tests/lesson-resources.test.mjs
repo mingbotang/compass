@@ -308,10 +308,10 @@ test("lesson 37 distributes the design, AI guide with prompts and offline gold r
 test("lesson 38 distributes six definitions and the same workbook online and offline", async (t) => {
   const lesson = lessons.find((item) => item.number === 38);
   const { fixture, read } = await publishEvalOpsLesson(t, lesson);
-  const [rules, design, prototype] = lesson.artifacts;
+  const [rules, design, prototype, retrospective] = lesson.artifacts;
   assert.deepEqual(
     lesson.artifacts.map((item) => item.id),
-    ["standards", "technical-design", "ui-prototype"],
+    ["standards", "technical-design", "ui-prototype", "sdd-retrospective"],
   );
   const [excel, json] = lesson.assets;
   const workbook = await readFile(path.join(fixture, "public", excel.href));
@@ -340,6 +340,7 @@ test("lesson 38 distributes six definitions and the same workbook online and off
     }
   }
   assert.match(await read(design), /四种评分范式/);
+  checkRetrospective(await read(retrospective), 38);
 });
 
 for (const lesson of lessons) {
@@ -555,13 +556,14 @@ test("lesson 39 distributes both offline readers and the single-set experiment p
   });
   assert.deepEqual(
     lesson.artifacts.map(({ id }) => id),
-    ["technical-design", "code-design", "ui-prototype"],
+    ["technical-design", "code-design", "ui-prototype", "sdd-retrospective"],
   );
-  for (const { source, href, markdown } of lesson.artifacts) {
+  for (const { id, source, href, markdown } of lesson.artifacts) {
     const html = await readFile(path.resolve(app, "../..", source), "utf8");
     assert.match(href, /^\/resources\/lessons\/39\//);
     assert.match(html, /Pass@K/i);
     assert.doesNotMatch(html, /<(?:script|img)\b[^>]*\ssrc=["']https?:/i);
+    if (id === "sdd-retrospective") checkRetrospective(html, 39);
     if (markdown)
       assert.match(
         await readFile(path.resolve(app, "../..", markdown.source), "utf8"),
@@ -581,10 +583,16 @@ test("lesson 40 distributes offline readers, architecture diagram, prototype and
   });
   assert.deepEqual(
     lesson.artifacts.map(({ id }) => id),
-    ["technical-design", "code-design", "evolution-architecture", "ui-prototype"],
+    [
+      "technical-design",
+      "code-design",
+      "evolution-architecture",
+      "ui-prototype",
+      "sdd-retrospective",
+    ],
   );
   const { root, fixture, read } = await publishEvalOpsLesson(t, lesson);
-  const [design, codeDesign, diagram, prototype] = lesson.artifacts;
+  const [design, codeDesign, diagram, prototype, retrospective] = lesson.artifacts;
   for (const item of lesson.artifacts) {
     assert.match(item.href, /^\/resources\/lessons\/40\//);
     const html = await read(item);
@@ -609,6 +617,7 @@ test("lesson 40 distributes offline readers, architecture diagram, prototype and
   const protoHtml = await read(prototype);
   assert.match(protoHtml, /\.app-shell\s*\{/);
   assert.match(protoHtml, /受控进化/);
+  checkRetrospective(await read(retrospective), 40);
   await rm(path.join(root, prototype.inlineAssets[0]));
   await assert.rejects(prepareLessonResources(fixture, 40), /Missing lesson resource/);
 });
